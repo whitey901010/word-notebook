@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>单词记录本</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#f5f5f2;color:#222;line-height:1.6}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+header h1{margin:8px 0 0;font-size:26px}
+.sub{color:#666;margin:4px 0 16px}
+.sub .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#e8f0e9;color:#2e7d5b;margin-left:6px}
+.sub .badge.local{background:#f3e8d8;color:#8a6d1b}
+.review-bar{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.review-bar .due{font-size:17px}
+.review-bar .hint{font-size:13px;color:#888}
+.btn{border:none;border-radius:8px;padding:9px 16px;font-size:15px;cursor:pointer;background:#2e7d5b;color:#fff}
+.btn:disabled{background:#bbb;cursor:not-allowed}
+.btn.secondary{background:#eee;color:#222}
+.card{background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:18px}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+input[type=text]{width:100%;padding:9px 10px;font-size:15px;border:1px solid #ccc;border-radius:8px}
+label{display:block;margin:8px 0 4px;font-size:14px;color:#444}
+label input{margin-top:4px}
+.msg{color:#8a6d1b;font-size:14px;min-height:20px;margin:6px 0}
+.lookup-result{background:#f0f7f2;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
+.toolbar input[type=text]{flex:1;min-width:160px}
+.filters{display:flex;gap:6px}
+.filters button{border:1px solid #ccc;background:#fff;border-radius:16px;padding:5px 12px;font-size:14px;cursor:pointer}
+.filters button.active{background:#2e7d5b;color:#fff;border-color:#2e7d5b}
+.counts{font-size:13px;color:#666}
+.export{position:relative;margin-left:auto}
+.export-menu{position:absolute;right:0;top:110%;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.12);z-index:10;min-width:150px}
+.export-menu button{display:block;width:100%;text-align:left;background:none;border:none;padding:10px 14px;font-size:14px;cursor:pointer}
+.export-menu button:hover{background:#f5f5f2}
+.word-card{background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.word-card.mastered{border-left:4px solid #2e7d5b}
+.word-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.word-head .w{font-size:19px;font-weight:700}
+.phonetic{color:#888;font-size:13px}
+.meaning{font-size:16px;margin:6px 0}
+.example{color:#555;font-size:14px;margin:4px 0}
+.meta{font-size:12px;color:#888;margin:6px 0}
+.tag{display:inline-block;background:#eef2ff;color:#445;padding:1px 8px;border-radius:10px;font-size:12px;margin-right:6px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.actions button{border:1px solid #ddd;background:#fff;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
+.actions button.on{background:#2e7d5b;color:#fff;border-color:#2e7d5b}
+.actions button.armed{background:#c0392b;color:#fff;border-color:#c0392b}
+.empty{color:#888;text-align:center;padding:24px 0}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.review-card{background:#fff;border-radius:16px;padding:24px;max-width:520px;width:100%;text-align:center}
+.review-progress{display:flex;justify-content:space-between;font-size:13px;color:#666;margin-bottom:16px}
+.review-progress button{border:1px solid #ddd;background:#fff;color:#333;cursor:pointer;font-size:13px;padding:6px 12px;border-radius:8px}
+.flash-word{font-size:32px;font-weight:700}
+.flash-phonetic{color:#888;margin:4px 0 12px}
+.flash-answer{margin:16px 0;text-align:left;background:#f7f7f2;border-radius:10px;padding:12px 14px}
+.grades{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.grades button{border:none;border-radius:10px;padding:12px 10px;font-size:15px;cursor:pointer;color:#fff;min-width:96px}
+.grades button small{display:block;font-size:12px;opacity:.85;margin-top:2px}
+.g-again{background:#c0392b}
+.g-hard{background:#d98a1f}
+.g-good{background:#2e7d5b}
+.link-btn{border:none;background:none;color:#2e7d5b;cursor:pointer;font-size:14px;text-decoration:underline}
+.game-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.game-modes button{border:1px solid #cfe0d6;background:#f0f7f2;color:#1f4d3a;border-radius:10px;padding:12px 8px;font-size:16px;cursor:pointer}
+.game-modes button:active{background:#dcefe3}
+.game-box{text-align:left;max-height:92vh;overflow-y:auto}
+.game-score{font-size:14px;color:#666;margin:4px 0 12px}
+.game-q{font-size:30px;font-weight:700;text-align:center;margin:14px 0 4px;word-break:break-word}
+.game-q-sub{text-align:center;color:#888;margin:0 0 16px}
+.game-sentence{font-size:19px;line-height:1.8;background:#f7f7f2;border-radius:10px;padding:14px 16px;margin:12px 0}
+.game-options{display:grid;gap:8px;margin-top:12px}
+.game-options button{border:1px solid #ddd;background:#fff;border-radius:10px;padding:12px;font-size:16px;cursor:pointer;text-align:left}
+.game-options button.correct{background:#2e7d5b;color:#fff;border-color:#2e7d5b}
+.game-options button.wrong{background:#c0392b;color:#fff;border-color:#c0392b}
+.game-feedback{margin:14px 0;background:#f0f7f2;border-radius:10px;padding:12px 14px;font-size:15px}
+.match-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.match-btn{border:1px solid #ddd;background:#fff;border-radius:10px;padding:12px 8px;font-size:16px;cursor:pointer;word-break:break-word}
+.match-btn.selected{border-color:#2e7d5b;background:#e8f0e9;box-shadow:0 0 0 2px #2e7d5b inset}
+.match-btn.done{opacity:.35;cursor:default}
+.match-btn.wrong{background:#fdecea;border-color:#c0392b}
+.story-text{font-size:17px;line-height:2;background:#fffdf4;border:1px solid #f0e6c8;border-radius:12px;padding:16px}
+.story-word{border:none;background:#fff0b3;color:#7a5b00;font-size:17px;font-weight:700;border-radius:6px;padding:1px 5px;cursor:pointer}
+.story-meaning{margin-top:12px;background:#f0f7f2;border-radius:10px;padding:12px 14px;min-height:24px}
+.game-end{text-align:center;padding:12px 0}
+.game-end .big{font-size:24px;font-weight:700}
+.user-bar{float:right;font-size:14px;color:#444}
+.user-bar button{border:1px solid #ddd;background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer;margin-left:6px}
+.auth-card{max-width:420px;width:100%;background:#fff;border-radius:16px;padding:26px 24px}
+.auth-card h2{margin:0 0 6px;font-size:22px}
+.auth-tabs{display:flex;gap:8px;margin:14px 0}
+.auth-tabs button{flex:1;border:1px solid #ccc;background:#fff;border-radius:8px;padding:9px;font-size:15px;cursor:pointer}
+.auth-tabs button.active{background:#2e7d5b;color:#fff;border-color:#2e7d5b}
+input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;border:1px solid #ccc;border-radius:8px}
+.preset-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.preset-row button{border:1px solid #cfe0d6;background:#f0f7f2;border-radius:14px;padding:5px 11px;font-size:13px;cursor:pointer}
+.ai-story{font-size:17px;line-height:1.9}
+.ai-story strong{background:#fff0b3;color:#7a5b00;border-radius:4px;padding:0 3px}
+.game-modes button.wide{grid-column:1/-1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>单词记录本</h1>
+    <p class="sub">记单词 · 间隔复习 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
+  </header>
+
+  <section class="review-bar">
+    <div>
+      <div class="due" id="dueCount">今天 0 个待复习</div>
+      <div class="hint" id="reviewHint">新词加入后会立即进入复习队列</div>
+    </div>
+    <button class="btn" id="startReviewBtn" disabled>开始复习</button>
+  </section>
+
+  <section class="card">
+    <h2>趣味复习</h2>
+    <p class="hint" style="color:#888;font-size:13px;margin:0">用小游戏和生词短文复习，不只是翻卡片。到期词的答题结果会记入复习进度。</p>
+    <div class="game-modes">
+      <button type="button" data-game="quiz">🎯 选择题</button>
+      <button type="button" data-game="cloze">✏️ 例句填空</button>
+      <button type="button" data-game="match">🧩 连连看</button>
+      <button type="button" data-game="story">📖 生词短文</button>
+      <button type="button" data-game="ai-story" class="wide">🤖 AI 智能短文（用你的生词现编故事）</button>
+    </div>
+    <p id="gameHint" class="msg"></p>
+  </section>
+
+  <section class="card" id="aiCard" hidden>
+    <h2>🤖 智能短文设置</h2>
+    <p class="hint" style="color:#888;font-size:13px;margin:0">填你自己的 AI 接口（OpenAI 兼容格式），生成短文时用你账号里的生词。Key 只存在服务器上，不会显示出来。</p>
+    <div class="preset-row">
+      <button type="button" data-preset="deepseek">DeepSeek</button>
+      <button type="button" data-preset="openrouter">OpenRouter</button>
+      <button type="button" data-preset="gemini">Gemini</button>
+      <button type="button" data-preset="ollama">Ollama 本地</button>
+    </div>
+    <label>API 地址
+      <input type="url" id="aiBaseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off">
+    </label>
+    <label>模型名
+      <input type="text" id="aiModel" placeholder="deepseek-chat" autocomplete="off">
+    </label>
+    <label>API Key
+      <input type="password" id="aiApiKey" placeholder="sk-..." autocomplete="off">
+    </label>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" type="button" id="aiSaveBtn">保存设置</button>
+      <button class="btn secondary" type="button" id="aiClearKeyBtn">清除已存 Key</button>
+    </div>
+    <p id="aiMsg" class="msg"></p>
+    <label id="adminRegRow" hidden style="margin-top:10px">
+      <input type="checkbox" id="regOpenToggle" style="width:auto"> 允许新用户注册（管理员开关）
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>添加单词</h2>
+    <div class="row">
+      <input type="text" id="lookupInput" placeholder="输入英文单词，例如 resilient" autocomplete="off">
+      <button class="btn" id="lookupBtn" type="button">查询</button>
+    </div>
+    <p id="lookupMsg" class="msg"></p>
+    <div id="lookupResult" class="lookup-result" hidden>
+      <div id="lkPhonetic"></div>
+      <div id="lkDefEn"></div>
+      <div id="lkExample"></div>
+    </div>
+    <form id="addForm">
+      <label>单词
+        <input type="text" id="fWord" required autocomplete="off">
+      </label>
+      <label>中文释义
+        <input type="text" id="fMeaning" autocomplete="off" placeholder="查询后自动填草稿，可修改">
+      </label>
+      <label>例句
+        <input type="text" id="fExample" autocomplete="off">
+      </label>
+      <label>标签
+        <input type="text" id="fTag" autocomplete="off" placeholder="可选，如 CET-4">
+      </label>
+      <div style="margin-top:12px"><button class="btn" type="submit">保存单词</button></div>
+    </form>
+  </section>
+
+  <section class="toolbar">
+    <input type="text" id="searchInput" placeholder="搜索单词 / 释义" autocomplete="off">
+    <div class="filters">
+      <button type="button" data-filter="all" class="active">全部</button>
+      <button type="button" data-filter="learning">学习中</button>
+      <button type="button" data-filter="mastered">已掌握</button>
+    </div>
+    <span class="counts" id="counts"></span>
+    <button class="btn secondary" id="backfillBtn" type="button" hidden>补例句</button>
+    <button class="btn secondary" id="enrichBtn" type="button" hidden>丰富释义</button>
+    <div class="export">
+      <button class="btn secondary" id="exportBtn" type="button">导出 ▾</button>
+      <div id="exportMenu" class="export-menu" hidden>
+        <button type="button" id="exportTxt">文本备份</button>
+        <button type="button" id="exportJson">完整备份（可恢复）</button>
+        <button type="button" id="importJsonBtn">导入完整备份</button>
+        <button type="button" id="exportAnki">导出到 Anki</button>
+      </div>
+    </div>
+  </section>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+
+  <main id="wordList"></main>
+  <p id="emptyMsg" class="empty" hidden>还没有单词，先在上面添加一个吧。</p>
+</div>
+
+<div id="reviewOverlay" class="overlay" hidden>
+  <div class="review-card">
+    <div class="review-progress">
+      <span id="reviewProgress"></span>
+      <button type="button" id="exitReview">退出复习</button>
+    </div>
+    <div id="reviewMain">
+      <div class="flash-word" id="rvWord"></div>
+      <div class="flash-phonetic" id="rvPhonetic"></div>
+      <button class="btn secondary" type="button" id="rvSpeak">🔊 朗读</button>
+      <div id="rvAnswer" class="flash-answer" hidden>
+        <div id="rvMeaning"></div>
+        <div id="rvExample"></div>
+      </div>
+      <div style="margin-top:16px">
+        <button class="btn" type="button" id="rvShow">显示答案</button>
+      </div>
+      <div id="rvGrades" class="grades" hidden>
+        <button type="button" class="g-again" data-grade="again">不认识<small id="pvAgain"></small></button>
+        <button type="button" class="g-hard" data-grade="hard">有点模糊<small id="pvHard"></small></button>
+        <button type="button" class="g-good" data-grade="good">认识了<small id="pvGood"></small></button>
+      </div>
+    </div>
+    <div id="reviewDone" hidden>
+      <p style="font-size:20px">今天的复习完成了 🎉</p>
+      <p id="reviewSummary" style="color:#666"></p>
+      <button class="btn" type="button" id="reviewDoneBtn">返回单词本</button>
+    </div>
+  </div>
+</div>
+<div id="gameOverlay" class="overlay" hidden>
+  <div class="review-card game-box">
+    <div class="review-progress">
+      <span id="gameTitle">趣味复习</span>
+      <button type="button" id="exitGame">退出</button>
+    </div>
+    <div id="gameMain"></div>
+  </div>
+</div>
+<div id="authOverlay" class="overlay" hidden>
+  <div class="auth-card">
+    <h2 id="authTitle">登录单词记录本</h2>
+    <p class="hint" id="authHint" style="color:#888;font-size:14px;margin:0">登录后，你的单词和复习进度只属于你自己。</p>
+    <div class="auth-tabs">
+      <button type="button" id="tabLogin" class="active">登录</button>
+      <button type="button" id="tabRegister">注册新账号</button>
+    </div>
+    <form id="authForm">
+      <label>用户名
+        <input type="text" id="authUsername" required autocomplete="username" placeholder="2-32 位，字母/数字/中文">
+      </label>
+      <label>密码
+        <input type="password" id="authPassword" required autocomplete="current-password" placeholder="至少 6 位">
+      </label>
+      <p id="authMsg" class="msg"></p>
+      <button class="btn" type="submit" id="authSubmit" style="width:100%">登录</button>
+    </form>
+  </div>
+</div>
+<script>
+'use strict';
+/* 单词记录本 NAS 版：数据层走同机 /api/words，存 NAS 的 SQLite，多设备同步。
+   接口不可用时（直接打开文件）自动改用浏览器 localStorage，功能完全一致。 */
+var LS_KEY = 'wordNotebook.v1';
+var DAY = 86400000;
+
+var words = [];
+var apiMode = false;
+var filter = 'all';
+var query = '';
+var editingId = null;
+var currentUser = null;
+var authMode = 'login';
+var authState = null;
+
+/* ---------- 工具 ---------- */
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function todayStart() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function fmtDate(iso) {
+  var d = new Date(iso);
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+}
+function daysUntilDue(w) {
+  var due = new Date(w.due_at || Date.now());
+  due.setHours(0, 0, 0, 0);
+  return Math.round((due.getTime() - todayStart()) / DAY);
+}
+function isDue(w) { return daysUntilDue(w) <= 0; }
+function nextReviewLabel(w) {
+  var d = daysUntilDue(w);
+  if (d <= 0) return '待复习';
+  if (d === 1) return '明天复习';
+  return d + '天后复习';
+}
+function fmtDays(n) {
+  if (n <= 0) return '今天再练';
+  if (n === 1) return '明天再来';
+  return n + '天后';
+}
+function speak(text) {
+  if (!('speechSynthesis' in window)) { alert('这台设备不支持朗读'); return; }
+  try {
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    window.speechSynthesis.speak(u);
+  } catch (e) { /* 忽略朗读错误 */ }
+}
+
+/* ---------- 间隔重复（简化 SM-2） ---------- */
+function computeNext(w, grade) {
+  var iv = w.interval_days || 0;
+  var ease = (w.ease == null ? 2.5 : w.ease);
+  var rep = w.repetitions || 0;
+  if (grade === 'again') {
+    ease = Math.max(1.3, ease - 0.2);
+    rep = 0;
+    iv = 0;
+  } else if (grade === 'hard') {
+    ease = Math.max(1.3, ease - 0.15);
+    iv = rep === 0 ? 1 : Math.max(1, Math.round(iv * 1.2));
+    rep += 1;
+  } else { /* good */
+    if (rep === 0) iv = 1;
+    else if (rep === 1) iv = 3;
+    else iv = Math.max(3, Math.round(iv * ease));
+    rep += 1;
+  }
+  return { interval_days: iv, ease: Math.round(ease * 100) / 100, repetitions: rep };
+}
+function schedulePatch(w, grade) {
+  var n = computeNext(w, grade);
+  var due = new Date(Date.now() + n.interval_days * DAY);
+  n.due_at = due.toISOString();
+  return n;
+}
+
+/* ---------- 数据层 ---------- */
+function normalize(w) {
+  return {
+    id: w.id,
+    word: w.word || '',
+    meaning: w.meaning || '',
+    example: w.example || '',
+    tag: w.tag || '',
+    phonetic: w.phonetic || '',
+    mastered: !!w.mastered,
+    interval_days: (w.interval_days == null ? 0 : Number(w.interval_days)),
+    ease: (w.ease == null ? 2.5 : Number(w.ease)),
+    repetitions: (w.repetitions == null ? 0 : Number(w.repetitions)),
+    due_at: w.due_at || w.created_at || new Date().toISOString(),
+    created_at: w.created_at || new Date().toISOString()
+  };
+}
+function loadLocal() {
+  try {
+    var raw = localStorage.getItem(LS_KEY);
+    if (!raw) return [];
+    var arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map(normalize) : [];
+  } catch (e) { return []; }
+}
+function saveLocal() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(words)); } catch (e) { /* 存储空间不足时忽略 */ }
+}
+async function apiCall(path, opts) {
+  var r = await fetch(path, opts);
+  var t = await r.text();
+  var data = null;
+  try { data = t ? JSON.parse(t) : null; } catch (e) { /* 非 JSON 响应 */ }
+  if (!r.ok) throw new Error((data && data.error) || ('请求失败（' + r.status + '）'));
+  return data;
+}
+async function initStore() {
+  try {
+    var me = await apiCall('/api/auth/me');
+    authState = me;
+    apiMode = true;
+    if (!me.user) {
+      currentUser = null;
+      words = [];
+      updateUserBar();
+      showAuth(me);
+      updateBadge();
+      return;
+    }
+    currentUser = me.user;
+    $('authOverlay').hidden = true;
+    updateUserBar();
+    var data = await apiCall('/api/words');
+    if (!Array.isArray(data)) throw new Error('bad data');
+    words = data.map(normalize);
+    /* 之前断网时存在本机浏览器里的词，自动补传到服务器（同名不覆盖） */
+    var pending = loadLocal().filter(function (w) { return String(w.id).indexOf('local-') === 0; });
+    if (pending.length) {
+      try {
+        await apiCall('/api/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ words: pending })
+        });
+        var fresh2 = await apiCall('/api/words');
+        if (Array.isArray(fresh2)) words = fresh2.map(normalize);
+        localStorage.removeItem(LS_KEY);
+      } catch (e2) { /* 补传失败就保留本机数据，下次再试 */ }
+    }
+    loadAiSettings();
+  } catch (e) {
+    /* 连不上服务器（直接打开文件等情况）时用本机浏览器数据，单机模式 */
+    apiMode = false;
+    currentUser = null;
+    words = loadLocal();
+    updateUserBar();
+  }
+  updateBadge();
+}
+function updateUserBar() {
+  var bar = $('userBar');
+  if (apiMode && currentUser) {
+    bar.hidden = false;
+    $('userName').textContent = currentUser.username + (currentUser.is_admin ? '（管理员）' : '');
+    $('aiCard').hidden = false;
+    $('adminRegRow').hidden = !currentUser.is_admin;
+    if (authState) $('regOpenToggle').checked = !!authState.registration_open;
+  } else {
+    bar.hidden = true;
+    $('aiCard').hidden = true;
+  }
+}
+function showAuth(me) {
+  $('authOverlay').hidden = false;
+  var needsSetup = me && me.needs_setup;
+  $('authTitle').textContent = needsSetup ? '创建管理员账号' : '登录单词记录本';
+  $('authHint').textContent = needsSetup
+    ? '这是第一次使用，先创建管理员账号（就是你本人），之后其他人可以各自注册。'
+    : '登录后，你的单词和复习进度只属于你自己。';
+  $('tabRegister').hidden = !(me && me.registration_open);
+  setAuthMode(needsSetup ? 'register' : 'login');
+}
+function setAuthMode(mode) {
+  authMode = mode;
+  $('tabLogin').classList.toggle('active', mode === 'login');
+  $('tabRegister').classList.toggle('active', mode === 'register');
+  $('authSubmit').textContent = mode === 'register'
+    ? (authState && authState.needs_setup ? '创建管理员并进入' : '注册并进入') : '登录';
+  $('authPassword').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+  $('authMsg').textContent = '';
+}
+async function loadAiSettings() {
+  try {
+    var s = await apiCall('/api/settings/ai');
+    $('aiBaseUrl').value = s.ai_base_url || '';
+    $('aiModel').value = s.ai_model || '';
+    $('aiApiKey').value = '';
+    $('aiApiKey').placeholder = s.has_api_key ? '已保存，留空表示不改' : 'sk-...';
+  } catch (e) { /* 设置读取失败不影响记词 */ }
+}
+function updateBadge() {
+  var b = $('storeBadge');
+  if (apiMode) { b.textContent = 'NAS 同步'; b.className = 'badge'; }
+  else { b.textContent = '本地保存'; b.className = 'badge local'; }
+}
+async function createWord(data) {
+  var rec = normalize(Object.assign({
+    word: '', meaning: '', example: '', tag: '', phonetic: ''
+  }, data));
+  if (apiMode) {
+    try {
+      var row = await apiCall('/api/words', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: rec.word, meaning: rec.meaning, example: rec.example, tag: rec.tag, phonetic: rec.phonetic })
+      });
+      words.unshift(normalize(row));
+      return;
+    } catch (e) { apiMode = false; updateBadge(); }
+  }
+  rec.id = 'local-' + Date.now() + Math.random().toString(36).slice(2, 7);
+  words.unshift(rec);
+  saveLocal();
+}
+async function updateWord(id, patch) {
+  var w = words.find(function (x) { return String(x.id) === String(id); });
+  if (!w) return;
+  if (apiMode && String(id).indexOf('local-') !== 0) {
+    try {
+      var row = await apiCall('/api/words?id=' + encodeURIComponent(id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+      });
+      Object.assign(w, normalize(row));
+      return;
+    } catch (e) { apiMode = false; updateBadge(); }
+  }
+  Object.assign(w, patch);
+  saveLocal();
+}
+async function deleteWord(id) {
+  if (apiMode && String(id).indexOf('local-') !== 0) {
+    try {
+      await apiCall('/api/words?id=' + encodeURIComponent(id), { method: 'DELETE' });
+    } catch (e) { apiMode = false; updateBadge(); }
+  }
+  words = words.filter(function (x) { return String(x.id) !== String(id); });
+  saveLocal();
+}
+
+/* ---------- 词典查询 ---------- */
+function setLookupMsg(t) { $('lookupMsg').textContent = t || ''; }
+async function fetchJson(url, ms) {
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, ms || 8000);
+  try {
+    var r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+function firstExample(entry) {
+  if (!entry || !Array.isArray(entry.meanings)) return '';
+  for (var i = 0; i < entry.meanings.length; i++) {
+    var defs = entry.meanings[i] && entry.meanings[i].definitions;
+    if (!Array.isArray(defs)) continue;
+    for (var j = 0; j < defs.length; j++) {
+      if (defs[j] && defs[j].example) return defs[j].example;
+    }
+  }
+  return '';
+}
+function escapeRegExp(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+/* 词典里没例句时的备用源：Tatoeba 例句库（免费、无需 key），挑一条短句，
+   优先带中文翻译的，例句后面附中文，方便 A2 理解。 */
+async function fetchExampleFallback(word) {
+  try {
+    var url = 'https://api.tatoeba.org/v1/sentences?lang=eng&sort=relevance&limit=20' +
+      '&word_count=4-14&showtrans=matching&trans%3Alang=cmn&q=' + encodeURIComponent(word);
+    var data = await fetchJson(url, 8000);
+    var items = (data && data.data) || [];
+    var base = String(word).trim().toLowerCase();
+    var variant = new RegExp('\\b' + escapeRegExp(base) + '(s|es|ed|ing|ly)?\\b', 'i');
+    var exact = new RegExp('\\b' + escapeRegExp(base) + '\\b', 'i');
+    var best = null, bestScore = -999;
+    items.forEach(function (item) {
+      var text = item && item.text ? String(item.text).trim() : '';
+      if (!text || !variant.test(text)) return;
+      if (/https?:|www\.|@/.test(text)) return;
+      var count = text.split(/\s+/).length;
+      if (count < 4 || count > 14) return;
+      var zh = '', zhHans = false;
+      if (Array.isArray(item.translations)) {
+        var cmn = item.translations.filter(function (x) { return x && x.lang === 'cmn' && x.text; });
+        var t = cmn.find(function (x) { return x.script === 'Hans'; }) || cmn[0];
+        if (t) { zh = String(t.text).trim(); zhHans = t.script === 'Hans'; }
+      }
+      var score = 0;
+      if (zh) score += 3;
+      if (zhHans) score += 1;
+      if (text.indexOf('"') !== -1) score -= 2;
+      if (count >= 6 && count <= 11) score += 2;
+      if (exact.test(text)) score += 1;
+      if (/[.!?]$/.test(text)) score += 1;
+      score -= Math.abs(count - 8) * 0.1;
+      if (score > bestScore) { bestScore = score; best = { text: text, zh: zh }; }
+    });
+    if (!best) return '';
+    return best.zh ? (best.text + '（' + best.zh + '）') : best.text;
+  } catch (e) { return ''; }
+}
+async function fetchExampleForWord(word) {
+  try {
+    var data = await fetchJson('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word), 10000);
+    var ex = firstExample(data && data[0]);
+    if (ex) return ex;
+  } catch (e) { /* 词典查不到，换例句库 */ }
+  return fetchExampleFallback(word);
+}
+function posAbbr(pos) {
+  var map = { noun: 'n.', verb: 'v.', adjective: 'adj.', adverb: 'adv.', pronoun: 'pron.',
+    preposition: 'prep.', conjunction: 'conj.', interjection: 'int.', article: 'art.',
+    numeral: 'num.', auxiliary: 'aux.', abbreviation: 'abbr.' };
+  return map[String(pos || '').toLowerCase()] || (pos ? pos + '.' : '');
+}
+/* 多义项中文释义：Google 翻译的词典模式（dt=bd）按词性返回多个义项并带常用度分数，
+   每组取最多 4 个常用义，过滤生僻义和单字噪声，例如
+   light -> n. 光；灯；亮；灯光 / v. 点燃；发光 / adj. 轻；浅；淡；轻便 */
+async function translateZhRich(word) {
+  try {
+    var gj = await fetchJson('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&dt=bd&q=' + encodeURIComponent(word), 8000);
+    var plain = '';
+    if (gj && Array.isArray(gj[0])) {
+      plain = gj[0].map(function (seg) { return (seg && seg[0]) || ''; }).join('');
+    }
+    var dict = gj && gj[1];
+    if (Array.isArray(dict)) {
+      var groups = [];
+      dict.forEach(function (group) {
+        if (!Array.isArray(group)) return;
+        var entries = Array.isArray(group[2]) ? group[2] : [];
+        var picked = [];
+        entries.forEach(function (e) {
+          if (picked.length >= 4 || !Array.isArray(e)) return;
+          var term = e[0] ? String(e[0]).trim() : '';
+          var score = (typeof e[3] === 'number') ? e[3] : null;
+          if (!term || picked.indexOf(term) !== -1) return;
+          if (score !== null && score < 0.002) return;
+          if (term.length === 1 && score === null) return;
+          picked.push(term);
+        });
+        if (picked.length) groups.push(posAbbr(group[0]) + ' ' + picked.join('；'));
+      });
+      if (groups.length) {
+        var rich = groups.join(' / ');
+        /* 变形词（如 treated）词典义项可能不全，普通译法没被覆盖时放在前面 */
+        if (plain && groups.length === 1 && rich.indexOf(plain) === -1 &&
+            plain.toLowerCase() !== String(word).toLowerCase()) {
+          rich = plain + ' / ' + rich;
+        }
+        return rich;
+      }
+    }
+    if (plain && plain.toLowerCase() !== String(word).toLowerCase()) return plain;
+  } catch (e) { /* Google 词典模式不可用，走原来的翻译备用链 */ }
+  return translateZh(word);
+}
+async function translateZh(word) {
+  /* 先试 Google 翻译（质量稳），不行再试 MyMemory（记忆库偶尔会返回不相关的片段，要提高匹配门槛） */
+  try {
+    var gj = await fetchJson('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=' + encodeURIComponent(word), 8000);
+    var parts = gj && gj[0];
+    var g = '';
+    if (Array.isArray(parts)) { g = parts.map(function (seg) { return (seg && seg[0]) || ''; }).join(''); }
+    if (g && g.toLowerCase() !== word.toLowerCase()) return g;
+  } catch (e) { /* Google 不可用，换 MyMemory */ }
+  try {
+    var tj = await fetchJson('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(word) + '&langpair=en|zh-CN', 8000);
+    var cand = tj && tj.responseData && tj.responseData.translatedText;
+    var match = tj && tj.responseData && tj.responseData.match;
+    if (cand && match >= 0.7 && cand.toLowerCase() !== word.toLowerCase() && !/MYMEMORY WARNING/i.test(cand)) return cand;
+  } catch (e) { /* 翻译失败，留空手动填 */ }
+  return '';
+}
+async function lookupWord() {
+  var word = $('lookupInput').value.trim();
+  if (!word) { setLookupMsg('先输入一个英文单词'); return; }
+  setLookupMsg('查询中…');
+  $('lookupResult').hidden = true;
+  try {
+    var data = await fetchJson('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word), 10000);
+    var entry = data && data[0];
+    if (!entry) throw new Error('empty');
+    var phonetic = entry.phonetic || '';
+    if (!phonetic && Array.isArray(entry.phonetics)) {
+      var p = entry.phonetics.find(function (x) { return x && x.text; });
+      if (p) phonetic = p.text;
+    }
+    var def = null;
+    if (Array.isArray(entry.meanings)) {
+      for (var i = 0; i < entry.meanings.length && !def; i++) {
+        var defs = entry.meanings[i] && entry.meanings[i].definitions;
+        if (Array.isArray(defs) && defs.length) def = defs[0];
+      }
+    }
+    var defEn = def ? (def.definition || '') : '';
+    var example = firstExample(entry);
+    var exampleFromFallback = false;
+    if (!example) { example = await fetchExampleFallback(entry.word || word); exampleFromFallback = !!example; }
+    $('lkPhonetic').textContent = phonetic ? ('音标：' + phonetic) : '';
+    $('lkDefEn').textContent = defEn ? ('英文释义：' + defEn) : '';
+    $('lkExample').textContent = example ? ('例句：' + example) : '';
+    $('lookupResult').hidden = false;
+    $('fWord').value = entry.word || word;
+    $('fExample').value = example;
+    /* 中文释义草稿：先试 MyMemory，不行再试 Google 翻译，都不行就留空手动填 */
+    var gloss = await translateZhRich(word);
+    $('fMeaning').value = gloss;
+    var exNote = exampleFromFallback ? '词典里没例句，已从 Tatoeba 例句库补了一条。' : '';
+    setLookupMsg(exNote + (gloss ? '已自动填入释义草稿，确认无误后点保存' : '词典释义已填入，翻译接口暂时不可用，中文释义可手动填写，也可先保存之后再编辑补充'));
+  } catch (e) {
+    $('fWord').value = word;
+    var fbExample = await fetchExampleFallback(word);
+    var fbGloss = await translateZhRich(word);
+    if (fbExample) $('fExample').value = fbExample;
+    if (fbGloss) $('fMeaning').value = fbGloss;
+    setLookupMsg((fbExample || fbGloss) ? '词典里没有这个词，已尽量补上中文/例句，确认后保存' : '词典里没有这个词，可以手动填写释义后保存');
+  }
+}
+
+/* ---------- 列表渲染 ---------- */
+function visibleWords() {
+  var q = query.trim().toLowerCase();
+  return words.filter(function (w) {
+    if (filter === 'learning' && w.mastered) return false;
+    if (filter === 'mastered' && !w.mastered) return false;
+    if (q && (w.word || '').toLowerCase().indexOf(q) === -1 &&
+        (w.meaning || '').toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+}
+function renderCounts() {
+  var total = words.length;
+  var mastered = words.filter(function (w) { return w.mastered; }).length;
+  $('counts').textContent = '共 ' + total + ' 个 · 已掌握 ' + mastered + ' 个';
+  var due = words.filter(isDue).length;
+  $('dueCount').textContent = due > 0 ? ('今天 ' + due + ' 个待复习') : '今天没有到期的词，都在计划里了';
+  $('startReviewBtn').disabled = due === 0;
+  var missingEx = words.filter(function (w) { return w.word && !w.example; }).length;
+  var bb = $('backfillBtn');
+  if (bb && !bb.disabled) { bb.hidden = missingEx === 0; bb.textContent = '补例句（' + missingEx + '）'; }
+  var thinMeaning = words.filter(function (w) { return w.word && !/[；/]/.test(w.meaning || ''); }).length;
+  var eb = $('enrichBtn');
+  if (eb && !eb.disabled) { eb.hidden = thinMeaning === 0; eb.textContent = '丰富释义（' + thinMeaning + '）'; }
+}
+function cardHtml(w) {
+  var label = nextReviewLabel(w);
+  var tagHtml = w.tag ? '<span class="tag">' + esc(w.tag) + '</span>' : '';
+  var exHtml = w.example ? '<p class="example">例：' + esc(w.example) + '</p>' : '';
+  var phon = w.phonetic ? '<span class="phonetic">' + esc(w.phonetic) + '</span>' : '';
+  return '<div class="word-head"><span class="w">' + esc(w.word) + '</span>' + phon + '</div>' +
+    '<p class="meaning">' + (esc(w.meaning) || '中文释义待补充') + '</p>' + exHtml +
+    '<div class="meta">' + tagHtml + '<span>' + (w.mastered ? '已掌握 · ' : '') + label + '</span></div>' +
+    '<div class="actions">' +
+    '<button type="button" data-action="speak">🔊 朗读</button>' +
+    '<button type="button" data-action="master" class="' + (w.mastered ? 'on' : '') + '">' +
+    (w.mastered ? '已掌握 ✓' : '标记已掌握') + '</button>' +
+    (w.example ? '' : '<button type="button" data-action="fill-example">补例句</button>') +
+    '<button type="button" data-action="enrich-meaning">丰富释义</button>' +
+    '<button type="button" data-action="edit">编辑</button>' +
+    '<button type="button" data-action="delete">删除</button>' +
+    '</div>';
+}
+function editHtml(w) {
+  return '<label>单词<input type="text" id="eWord" value="' + esc(w.word) + '"></label>' +
+    '<label>中文释义<input type="text" id="eMeaning" value="' + esc(w.meaning) + '"></label>' +
+    '<label>例句<input type="text" id="eExample" value="' + esc(w.example) + '"></label>' +
+    '<label>标签<input type="text" id="eTag" value="' + esc(w.tag) + '"></label>' +
+    '<div class="actions">' +
+    '<button type="button" data-action="save-edit">保存</button>' +
+    '<button type="button" data-action="cancel-edit">取消</button>' +
+    '</div>';
+}
+function renderList() {
+  renderCounts();
+  var list = visibleWords();
+  var box = $('wordList');
+  $('emptyMsg').hidden = words.length !== 0;
+  if (!list.length) {
+    box.innerHTML = words.length ? '<p class="empty">没有符合条件的单词</p>' : '';
+    return;
+  }
+  box.innerHTML = list.map(function (w) {
+    var inner = (editingId != null && String(editingId) === String(w.id)) ? editHtml(w) : cardHtml(w);
+    return '<article class="word-card' + (w.mastered ? ' mastered' : '') + '" data-id="' + esc(w.id) + '">' + inner + '</article>';
+  }).join('');
+}
+function armDelete(btn) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = '1';
+  btn.textContent = '确认删除？';
+  btn.classList.add('armed');
+  setTimeout(function () { if (document.body.contains(btn)) renderList(); }, 3000);
+  return false;
+}
+
+/* ---------- 复习 ---------- */
+var reviewQueue = [];
+var reviewIndex = 0;
+var reviewGraded = 0;
+var reviewRequeued = {};
+function startReview() {
+  reviewQueue = words.filter(function (w) { return isDue(w) && w.word; }).slice().sort(function (a, b) {
+    return new Date(a.due_at) - new Date(b.due_at);
+  });
+  if (!reviewQueue.length) return;
+  reviewIndex = 0;
+  reviewGraded = 0;
+  reviewRequeued = {};
+  $('reviewOverlay').hidden = false;
+  $('reviewDone').hidden = true;
+  $('reviewMain').hidden = false;
+  showReviewCard();
+}
+function showReviewCard() {
+  var w = reviewQueue[reviewIndex];
+  if (!w || !w.word) { finishReview(); return; }
+  $('reviewProgress').textContent = '第 ' + (reviewIndex + 1) + ' / ' + reviewQueue.length + ' 张';
+  $('rvWord').textContent = w.word;
+  $('rvPhonetic').textContent = w.phonetic || '';
+  $('rvMeaning').textContent = '释义：' + (w.meaning || '待补充，可在列表里点编辑填写');
+  $('rvExample').textContent = w.example ? ('例句：' + w.example) : '';
+  $('rvAnswer').hidden = true;
+  $('rvGrades').hidden = true;
+  $('rvShow').hidden = false;
+  $('pvAgain').textContent = fmtDays(computeNext(w, 'again').interval_days);
+  $('pvHard').textContent = fmtDays(computeNext(w, 'hard').interval_days);
+  $('pvGood').textContent = fmtDays(computeNext(w, 'good').interval_days);
+}
+async function gradeCurrent(grade) {
+  var w = reviewQueue[reviewIndex];
+  if (!w) return;
+  var patch = schedulePatch(w, grade);
+  await updateWord(w.id, patch);
+  Object.assign(w, patch);
+  reviewGraded++;
+  if (grade === 'again' && !reviewRequeued[w.id]) { reviewRequeued[w.id] = true; reviewQueue.push(w); } /* 当天重练，本轮末尾最多再出现一次 */
+  reviewIndex++;
+  renderList();
+  if (reviewIndex >= reviewQueue.length) finishReview();
+  else showReviewCard();
+}
+function finishReview() {
+  $('reviewMain').hidden = true;
+  $('reviewDone').hidden = false;
+  var left = words.filter(isDue).length;
+  $('reviewSummary').textContent = '本轮评了 ' + reviewGraded + ' 张' +
+    (left > 0 ? '，还有 ' + left + ' 个词今天到期，可稍后再练。' : '，今天到期的词都练完了。');
+}
+function closeReview() {
+  $('reviewOverlay').hidden = true;
+  renderList();
+}
+
+/* ---------- 导出 ---------- */
+function download(filename, text) {
+  var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+function todayStr() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function exportTxt() {
+  var lines = ['单词本备份 ' + todayStr(), '共 ' + words.length + ' 个单词', ''];
+  words.forEach(function (w) {
+    lines.push(w.word + (w.phonetic ? ' ' + w.phonetic : ''));
+    lines.push('释义：' + w.meaning);
+    if (w.example) lines.push('例句：' + w.example);
+    if (w.tag) lines.push('标签：' + w.tag);
+    lines.push('状态：' + (w.mastered ? '已掌握' : '学习中') + ' · ' + nextReviewLabel(w));
+    lines.push('');
+  });
+  download('单词本-' + todayStr() + '.txt', lines.join('\n'));
+}
+function exportJson() {
+  var payload = { app: 'word-notebook', version: 1, exported_at: new Date().toISOString(), words: words };
+  download('单词本-完整备份-' + todayStr() + '.json', JSON.stringify(payload, null, 2));
+}
+/* 导入：按单词（不分大小写）合并，已有的不覆盖，避免把复习进度冲掉 */
+function mergeImported(list) {
+  var seen = {};
+  words.forEach(function (w) { seen[String(w.word).trim().toLowerCase()] = true; });
+  var added = 0, skipped = 0;
+  list.forEach(function (raw) {
+    if (!raw || !String(raw.word || '').trim()) { skipped++; return; }
+    var key = String(raw.word).trim().toLowerCase();
+    if (seen[key]) { skipped++; return; }
+    seen[key] = true;
+    var rec = normalize(raw);
+    rec.id = 'local-' + Date.now() + Math.random().toString(36).slice(2, 7) + added;
+    words.push(rec);
+    added++;
+  });
+  return { added: added, skipped: skipped };
+}
+async function importJsonFile(file) {
+  var text = await file.text();
+  var data = JSON.parse(text);
+  var list = Array.isArray(data) ? data : data.words;
+  if (!Array.isArray(list)) throw new Error('bad backup');
+  if (apiMode) {
+    /* NAS 版：导入到服务器数据库，其他设备刷新就能看到；已有单词不覆盖 */
+    var r2 = await apiCall('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ words: list })
+    });
+    var fresh = await apiCall('/api/words');
+    words = fresh.map(normalize);
+    renderList();
+    alert('导入完成：新增 ' + r2.added + ' 个，跳过已有/无效 ' + r2.skipped + ' 个。');
+    return;
+  }
+  var r = mergeImported(list);
+  saveLocal();
+  renderList();
+  alert('导入完成：新增 ' + r.added + ' 个，跳过已有/无效 ' + r.skipped + ' 个。');
+}
+function cleanCell(s) { return String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' '); }
+function exportAnki() {
+  var lines = ['#separator:tab', '#html:false', '#columns:单词\t释义\t例句\t标签'];
+  words.forEach(function (w) {
+    lines.push([w.word, w.meaning, w.example, w.tag].map(cleanCell).join('\t'));
+  });
+  download('单词本-Anki-' + todayStr() + '.txt', lines.join('\n'));
+}
+
+async function backfillMissingExamples() {
+  var missing = words.filter(function (w) { return w.word && !w.example; });
+  if (!missing.length) return;
+  var btn = $('backfillBtn'); btn.disabled = true;
+  var ok = 0, fail = 0;
+  for (var i = 0; i < missing.length; i++) {
+    btn.textContent = '补例句中 ' + (i + 1) + '/' + missing.length;
+    var ex = await fetchExampleForWord(missing[i].word);
+    if (ex) { await updateWord(missing[i].id, { example: ex }); ok++; } else fail++;
+  }
+  btn.disabled = false;
+  renderList();
+  alert('补例句完成：补上 ' + ok + ' 个' + (fail ? ('，还有 ' + fail + ' 个没找到合适的例句，可手动编辑填写') : '') + '。');
+}
+
+async function enrichThinMeanings() {
+  var thin = words.filter(function (w) { return w.word && !/[；/]/.test(w.meaning || ''); });
+  if (!thin.length) return;
+  if (!confirm('给 ' + thin.length + ' 个释义较少的词补上多义项中文释义？会替换它们现在的中文释义，例句和复习进度不受影响。')) return;
+  var btn = $('enrichBtn'); btn.disabled = true;
+  var ok = 0, fail = 0;
+  for (var i = 0; i < thin.length; i++) {
+    btn.textContent = '丰富释义中 ' + (i + 1) + '/' + thin.length;
+    var rich = await translateZhRich(thin[i].word);
+    if (rich && rich !== thin[i].meaning) { await updateWord(thin[i].id, { meaning: rich }); ok++; } else fail++;
+  }
+  btn.disabled = false;
+  renderList();
+  alert('丰富释义完成：更新 ' + ok + ' 个' + (fail ? ('，' + fail + ' 个没找到更丰富的释义，保持原样') : '') + '。');
+}
+
+/* ---------- 趣味复习：选择题 / 例句填空 / 连连看 / 生词短文 ---------- */
+var gameQueue = [];
+var gameIndex = 0;
+var gameScore = 0;
+var gameMode = '';
+var gameGraded = {};
+var gameTimer = null;
+var matchState = null;
+var storyWords = [];
+
+function shuffle(arr) {
+  var a = arr.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function shortMeaning(w) {
+  var m = String(w.meaning || '').trim();
+  if (!m) return '（释义待补充）';
+  m = m.replace(/^(n|v|adj|adv|pron|prep|conj|int|art|num|aux|abbr)\.\s*/, '');
+  return m.split('/')[0].split('；')[0].trim() || m;
+}
+function gamePool() {
+  var usable = words.filter(function (w) { return w.word && w.meaning; });
+  var due = usable.filter(isDue);
+  var rest = usable.filter(function (w) { return !isDue(w) && !w.mastered; });
+  var mastered = usable.filter(function (w) { return !isDue(w) && w.mastered; });
+  return due.concat(rest, mastered);
+}
+function pickOptions(correctWord, valueFn) {
+  var correct = valueFn(correctWord);
+  var seen = {}; seen[correct] = true;
+  var others = [];
+  shuffle(words.filter(function (w) { return w.word && w.meaning; })).forEach(function (w) {
+    var v = valueFn(w);
+    if (!seen[v]) { seen[v] = true; others.push(v); }
+  });
+  return shuffle([correct].concat(others.slice(0, 3)));
+}
+function openGame(title) {
+  $('gameTitle').textContent = title;
+  $('gameOverlay').hidden = false;
+}
+function closeGame() {
+  if (gameTimer) { clearInterval(gameTimer); gameTimer = null; }
+  $('gameOverlay').hidden = true;
+  renderList();
+}
+function gameHint(t) { $('gameHint').textContent = t || ''; }
+async function gradeGameWord(w, correct) {
+  /* 只有到期词的答题结果记入间隔复习进度，没到期的只是练习，不打乱计划 */
+  if (!isDue(w) || gameGraded[w.id]) return;
+  gameGraded[w.id] = true;
+  var patch = schedulePatch(w, correct ? 'good' : 'again');
+  await updateWord(w.id, patch);
+  Object.assign(w, patch);
+}
+function gameEndHtml(title, detail) {
+  return '<div class="game-end"><p class="big">' + esc(title) + '</p>' +
+    '<p style="color:#666">' + esc(detail) + '</p>' +
+    '<div class="grades"><button type="button" class="g-good" data-game-action="again">再来一轮</button>' +
+    '<button type="button" class="g-hard" data-game-action="return">返回单词本</button></div></div>';
+}
+
+/* 选择题：英译中 / 中译英随机 */
+function startQuiz(queueOverride) {
+  var pool = gamePool();
+  if (pool.length < 4) { gameHint('选择题至少需要 4 个有释义的单词，先多记几个词吧。'); return; }
+  gameMode = 'quiz';
+  gameQueue = shuffle(queueOverride && queueOverride.length >= 4 ? queueOverride : pool).slice(0, 10);
+  gameIndex = 0; gameScore = 0; gameGraded = {};
+  gameHint('');
+  openGame('🎯 选择题');
+  renderQuiz();
+}
+function renderQuiz() {
+  if (gameIndex >= gameQueue.length) {
+    $('gameMain').innerHTML = gameEndHtml('选择题完成，得分 ' + gameScore + ' / ' + gameQueue.length,
+      gameScore === gameQueue.length ? '全对，太厉害了！' : '答错的到期词会安排今天再练，记住它。');
+    renderList();
+    return;
+  }
+  var w = gameQueue[gameIndex];
+  var enToZh = Math.random() < 0.5;
+  var options = enToZh ? pickOptions(w, shortMeaning) : pickOptions(w, function (x) { return x.word; });
+  var answer = enToZh ? shortMeaning(w) : w.word;
+  $('gameMain').innerHTML =
+    '<p class="game-score">第 ' + (gameIndex + 1) + ' / ' + gameQueue.length + ' 题 · 得分 ' + gameScore + '</p>' +
+    '<div class="game-q">' + esc(enToZh ? w.word : shortMeaning(w)) + '</div>' +
+    '<p class="game-q-sub">' + (enToZh ? '选出正确的中文意思' : '选出对应的英文单词') + '</p>' +
+    '<div class="game-options">' + options.map(function (o) {
+      return '<button type="button" data-option="' + esc(o) + '" data-answer="' + esc(answer) + '">' + esc(o) + '</button>';
+    }).join('') + '</div><div id="gameFeedback"></div>';
+}
+
+/* 例句填空：把例句里的生词挖空 */
+function blankExample(w) {
+  var text = String(w.example || '').replace(/（[^）]*）\s*$/, '').trim();
+  if (!text) return null;
+  var re = new RegExp('\\b' + escapeRegExp(String(w.word).trim()) + '(s|es|ed|ing|ly)?\\b', 'i');
+  var m = text.match(re);
+  if (!m) return null;
+  return { blanked: text.replace(re, '______'), full: text, form: m[0] };
+}
+function startCloze() {
+  var pool = gamePool().filter(function (w) { return blankExample(w); });
+  if (pool.length < 1 || words.filter(function (w) { return w.word && w.meaning; }).length < 4) {
+    gameHint('例句填空需要至少 4 个单词、且有带例句的词。没例句的词先点上方「补例句」。');
+    return;
+  }
+  gameMode = 'cloze';
+  gameQueue = shuffle(pool).slice(0, 10);
+  gameIndex = 0; gameScore = 0; gameGraded = {};
+  gameHint('');
+  openGame('✏️ 例句填空');
+  renderCloze();
+}
+function renderCloze() {
+  if (gameIndex >= gameQueue.length) {
+    $('gameMain').innerHTML = gameEndHtml('例句填空完成，得分 ' + gameScore + ' / ' + gameQueue.length,
+      '在句子里记住单词，比单独背更容易想起来。');
+    renderList();
+    return;
+  }
+  var w = gameQueue[gameIndex];
+  var b = blankExample(w);
+  var options = pickOptions(w, function (x) { return x.word; });
+  $('gameMain').innerHTML =
+    '<p class="game-score">第 ' + (gameIndex + 1) + ' / ' + gameQueue.length + ' 题 · 得分 ' + gameScore + '</p>' +
+    '<div class="game-sentence">' + esc(b.blanked) + '</div>' +
+    '<p class="game-q-sub">选出填入空格的单词（提示：' + esc(shortMeaning(w)) + '）</p>' +
+    '<div class="game-options">' + options.map(function (o) {
+      return '<button type="button" data-option="' + esc(o) + '" data-answer="' + esc(w.word) + '">' + esc(o) + '</button>';
+    }).join('') + '</div><div id="gameFeedback"></div>';
+}
+async function answerGameQuestion(btn) {
+  var w = gameQueue[gameIndex];
+  if (!w || btn.disabled) return;
+  var correct = btn.dataset.option === btn.dataset.answer;
+  document.querySelectorAll('#gameMain .game-options button').forEach(function (b) {
+    b.disabled = true;
+    if (b.dataset.option === b.dataset.answer) b.classList.add('correct');
+    else if (b === btn) b.classList.add('wrong');
+  });
+  if (correct) gameScore++;
+  await gradeGameWord(w, correct);
+  var fb = $('gameFeedback');
+  if (fb) {
+    fb.innerHTML = '<div class="game-feedback">' + (correct ? '答对了 ✓' : '答错了，正确答案是 ' + esc(btn.dataset.answer)) +
+      '<br><strong>' + esc(w.word) + '</strong> ' + esc(w.phonetic || '') + ' ' + esc(w.meaning || '') +
+      (w.example ? '<br>例：' + esc(w.example) : '') + '</div>' +
+      '<button type="button" class="btn" data-game-action="next" style="width:100%">下一题</button>';
+  }
+  renderList();
+}
+
+/* 连连看：英文和中文配对 */
+function startMatch() {
+  var pool = gamePool();
+  if (pool.length < 3) { gameHint('连连看至少需要 3 个有释义的单词，先多记几个词吧。'); return; }
+  gameMode = 'match';
+  var picked = shuffle(pool).slice(0, Math.min(6, pool.length));
+  matchState = { picked: picked, left: null, right: null, matched: 0, mistakes: 0, start: Date.now() };
+  gameHint('');
+  openGame('🧩 连连看');
+  var left = shuffle(picked);
+  var right = shuffle(picked);
+  var html = '<p class="game-score">点一个英文，再点它对应的中文 · 用时 <span id="matchTimer">0</span> 秒 · 失误 <span id="matchMistakes">0</span> 次</p><div class="match-grid"><div>';
+  left.forEach(function (w) {
+    html += '<button type="button" class="match-btn" style="width:100%;margin-bottom:8px" data-match-side="left" data-match-id="' + esc(w.id) + '">' + esc(w.word) + '</button>';
+  });
+  html += '</div><div>';
+  right.forEach(function (w) {
+    html += '<button type="button" class="match-btn" style="width:100%;margin-bottom:8px" data-match-side="right" data-match-id="' + esc(w.id) + '">' + esc(shortMeaning(w)) + '</button>';
+  });
+  html += '</div></div><div id="gameFeedback"></div>';
+  $('gameMain').innerHTML = html;
+  if (gameTimer) clearInterval(gameTimer);
+  gameTimer = setInterval(function () {
+    var el = $('matchTimer');
+    if (el && matchState) el.textContent = Math.floor((Date.now() - matchState.start) / 1000);
+  }, 500);
+}
+function clickMatch(btn) {
+  if (!matchState || btn.classList.contains('done')) return;
+  var side = btn.dataset.matchSide;
+  document.querySelectorAll('#gameMain [data-match-side="' + side + '"]').forEach(function (b) { b.classList.remove('selected', 'wrong'); });
+  btn.classList.add('selected');
+  matchState[side] = btn;
+  if (!matchState.left || !matchState.right) return;
+  var l = matchState.left, r = matchState.right;
+  if (String(l.dataset.matchId) === String(r.dataset.matchId)) {
+    [l, r].forEach(function (b) { b.classList.remove('selected'); b.classList.add('done'); b.disabled = true; });
+    matchState.matched++;
+    matchState.left = null; matchState.right = null;
+    if (matchState.matched >= matchState.picked.length) {
+      var secs = Math.floor((Date.now() - matchState.start) / 1000);
+      if (gameTimer) { clearInterval(gameTimer); gameTimer = null; }
+      $('gameMain').innerHTML = gameEndHtml('连连看完成！用时 ' + secs + ' 秒，失误 ' + matchState.mistakes + ' 次',
+        matchState.mistakes === 0 ? '零失误，记性真好！' : '再来一轮，争取更快更准。');
+    }
+  } else {
+    matchState.mistakes++;
+    var me = $('matchMistakes'); if (me) me.textContent = matchState.mistakes;
+    [l, r].forEach(function (b) { b.classList.add('wrong'); });
+    matchState.left = null; matchState.right = null;
+    setTimeout(function () {
+      [l, r].forEach(function (b) { b.classList.remove('selected', 'wrong'); });
+    }, 650);
+  }
+}
+
+/* 生词短文：把生词的例句串成一段阅读，高亮词点一下看释义 */
+function startStory() {
+  var pool = gamePool().filter(function (w) { return blankExample(w); });
+  if (pool.length < 3) {
+    gameHint('生词短文需要至少 3 个带例句的词。没例句的词先点上方「补例句」，再来读短文。');
+    return;
+  }
+  gameMode = 'story';
+  storyWords = shuffle(pool).slice(0, 8);
+  gameHint('');
+  openGame('📖 生词短文');
+  var sentences = storyWords.map(function (w) {
+    var b = blankExample(w);
+    var safe = esc(b.full);
+    var re = new RegExp('\\b' + escapeRegExp(b.form) + '\\b', 'i');
+    return safe.replace(re, '<button type="button" class="story-word" data-story-id="' + esc(w.id) + '">' + esc(b.form) + '</button>');
+  });
+  $('gameMain').innerHTML =
+    '<p class="game-score">读一读这段短文，黄色生词点一下看中文意思，尽量先猜再点。</p>' +
+    '<div class="story-text">' + sentences.join(' ') + '</div>' +
+    '<div class="story-meaning" id="storyMeaning">点黄色单词，这里显示释义。</div>' +
+    '<div class="grades"><button type="button" class="g-good" data-game-action="story-quiz">读完了，做题检验</button>' +
+    '<button type="button" class="g-hard" data-game-action="return">返回单词本</button></div>';
+}
+
+
+/* AI 智能短文：调用服务器接口，用当前用户的生词生成 A2 短文 */
+function renderAiStory(data) {
+  var lines = String(data.story || '').split(/\n+/).filter(function (s) { return s.trim(); });
+  var html = '<p class="game-score">用你的 ' + data.words.length + ' 个生词生成的短文，黄色是生词。</p><div class="ai-story">';
+  lines.forEach(function (line) {
+    var safe = esc(line.trim()).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    html += '<p>' + safe + '</p>';
+  });
+  html += '</div><div class="story-meaning">' + data.words.map(function (w) {
+    return '<div><strong>' + esc(w.word) + '</strong> ' + esc(w.meaning || '') + '</div>';
+  }).join('') + '</div>' +
+  '<div class="grades"><button type="button" class="g-good" data-game-action="ai-again">再生成一篇</button>' +
+  '<button type="button" class="g-hard" data-game-action="return">返回单词本</button></div>';
+  $('gameMain').innerHTML = html;
+}
+async function startAiStory() {
+  if (!apiMode || !currentUser) { gameHint('AI 智能短文需要登录服务器版后使用，先在下方「智能短文设置」配好 API。'); return; }
+  gameMode = 'ai-story';
+  gameHint('');
+  openGame('🤖 AI 智能短文');
+  $('gameMain').innerHTML = '<p class="game-score">正在用你的生词编故事，稍等几秒…</p>';
+  try {
+    var data = await apiCall('/api/story/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ level: 'A2', count: 8 })
+    });
+    renderAiStory(data);
+  } catch (e) {
+    $('gameMain').innerHTML = '<div class="game-feedback">生成失败：' + esc(e.message) +
+      '<br>请检查下方「智能短文设置」里的 API 地址、模型名和 Key 是否正确，账号余额是否充足。</div>' +
+      '<div class="grades"><button type="button" class="g-good" data-game-action="ai-again">重试</button>' +
+      '<button type="button" class="g-hard" data-game-action="return">返回单词本</button></div>';
+  }
+}
+
+/* ---------- 事件绑定 ---------- */
+$('lookupBtn').addEventListener('click', lookupWord);
+$('lookupInput').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); lookupWord(); }
+});
+$('addForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var data = {
+    word: $('fWord').value.trim(),
+    meaning: $('fMeaning').value.trim(),
+    example: $('fExample').value.trim(),
+    tag: $('fTag').value.trim(),
+    phonetic: ($('lkPhonetic').textContent || '').replace(/^音标：/, '')
+  };
+  if (!data.word) { setLookupMsg('先填单词'); return; }
+  await createWord(data);
+  $('addForm').reset();
+  $('lookupInput').value = '';
+  $('lookupResult').hidden = true;
+  setLookupMsg('已保存 ✓');
+  renderList();
+});
+$('searchInput').addEventListener('input', function (e) { query = e.target.value; renderList(); });
+document.querySelectorAll('.filters button').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    filter = btn.dataset.filter;
+    document.querySelectorAll('.filters button').forEach(function (b) { b.classList.toggle('active', b === btn); });
+    renderList();
+  });
+});
+$('exportBtn').addEventListener('click', function (e) {
+  e.stopPropagation();
+  $('exportMenu').hidden = !$('exportMenu').hidden;
+});
+document.addEventListener('click', function (e) {
+  if (!$('exportMenu').hidden && !e.target.closest('.export')) $('exportMenu').hidden = true;
+});
+$('exportTxt').addEventListener('click', function () { $('exportMenu').hidden = true; exportTxt(); });
+$('exportAnki').addEventListener('click', function () { $('exportMenu').hidden = true; exportAnki(); });
+$('exportJson').addEventListener('click', function () { $('exportMenu').hidden = true; exportJson(); });
+$('importJsonBtn').addEventListener('click', function () { $('exportMenu').hidden = true; $('importFile').click(); });
+$('importFile').addEventListener('change', async function (e) {
+  var f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { await importJsonFile(f); }
+  catch (err) { alert('这个文件读不了，请选「完整备份」导出的 .json 文件。'); }
+});
+$('startReviewBtn').addEventListener('click', startReview);
+$('backfillBtn').addEventListener('click', backfillMissingExamples);
+$('enrichBtn').addEventListener('click', enrichThinMeanings);
+document.querySelectorAll('[data-game]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var mode = btn.dataset.game;
+    if (mode === 'quiz') startQuiz();
+    else if (mode === 'cloze') startCloze();
+    else if (mode === 'match') startMatch();
+    else if (mode === 'story') startStory();
+    else if (mode === 'ai-story') startAiStory();
+  });
+});
+$('exitGame').addEventListener('click', closeGame);
+$('gameOverlay').addEventListener('click', function (e) { if (e.target === $('gameOverlay')) closeGame(); });
+$('gameMain').addEventListener('click', function (e) {
+  var opt = e.target.closest('[data-option]');
+  if (opt) { answerGameQuestion(opt); return; }
+  var matchBtn = e.target.closest('[data-match-side]');
+  if (matchBtn) { clickMatch(matchBtn); return; }
+  var storyBtn = e.target.closest('[data-story-id]');
+  if (storyBtn) {
+    var sw = words.find(function (x) { return String(x.id) === String(storyBtn.dataset.storyId); });
+    if (sw) $('storyMeaning').innerHTML = '<strong>' + esc(sw.word) + '</strong> ' + esc(sw.phonetic || '') + ' ' + esc(sw.meaning || '');
+    return;
+  }
+  var act = e.target.closest('[data-game-action]');
+  if (!act) return;
+  var action = act.dataset.gameAction;
+  if (action === 'next') { gameIndex++; if (gameMode === 'cloze') renderCloze(); else renderQuiz(); }
+  else if (action === 'return') closeGame();
+  else if (action === 'story-quiz') startQuiz(storyWords);
+  else if (action === 'ai-again') startAiStory();
+  else if (action === 'again') {
+    if (gameMode === 'cloze') startCloze();
+    else if (gameMode === 'match') startMatch();
+    else startQuiz();
+  }
+});
+$('exitReview').addEventListener('click', closeReview);
+$('reviewOverlay').addEventListener('click', function (e) { if (e.target === $('reviewOverlay')) closeReview(); });
+$('reviewDoneBtn').addEventListener('click', closeReview);
+$('rvShow').addEventListener('click', function () {
+  $('rvAnswer').hidden = false;
+  $('rvGrades').hidden = false;
+  $('rvShow').hidden = true;
+});
+$('rvSpeak').addEventListener('click', function () { speak($('rvWord').textContent); });
+$('rvGrades').addEventListener('click', function (e) {
+  var btn = e.target.closest('[data-grade]');
+  if (btn) gradeCurrent(btn.dataset.grade);
+});
+$('wordList').addEventListener('click', async function (e) {
+  var btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  var card = e.target.closest('.word-card');
+  if (!card) return;
+  var id = card.dataset.id;
+  var w = words.find(function (x) { return String(x.id) === String(id); });
+  if (!w) return;
+  var action = btn.dataset.action;
+  if (action === 'speak') { speak(w.word); return; }
+  if (action === 'master') {
+    await updateWord(id, { mastered: !w.mastered });
+    renderList();
+    return;
+  }
+  if (action === 'fill-example') {
+    btn.disabled = true; btn.textContent = '查找中…';
+    var ex2 = await fetchExampleForWord(w.word);
+    if (ex2) { await updateWord(id, { example: ex2 }); }
+    else alert('没找到合适的例句，可以点编辑手动填写。');
+    renderList(); return;
+  }
+  if (action === 'enrich-meaning') {
+    btn.disabled = true; btn.textContent = '查找中…';
+    var rich = await translateZhRich(w.word);
+    if (rich && rich !== w.meaning) { await updateWord(id, { meaning: rich }); }
+    else alert('没找到更丰富的释义，先保留现在的。');
+    renderList(); return;
+  }
+  if (action === 'edit') { editingId = id; renderList(); return; }
+  if (action === 'cancel-edit') { editingId = null; renderList(); return; }
+  if (action === 'save-edit') {
+    var patch = {
+      word: $('eWord').value.trim(),
+      meaning: $('eMeaning').value.trim(),
+      example: $('eExample').value.trim(),
+      tag: $('eTag').value.trim()
+    };
+    if (!patch.word) { alert('单词不能为空'); return; }
+    await updateWord(id, patch);
+    editingId = null;
+    renderList();
+    return;
+  }
+  if (action === 'delete') {
+    if (!armDelete(btn)) return;
+    await deleteWord(id);
+    editingId = null;
+    renderList();
+  }
+});
+
+
+$('tabLogin').addEventListener('click', function () { setAuthMode('login'); });
+$('tabRegister').addEventListener('click', function () { setAuthMode('register'); });
+$('authForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var username = $('authUsername').value.trim();
+  var password = $('authPassword').value;
+  $('authSubmit').disabled = true;
+  $('authMsg').textContent = authMode === 'register' ? '正在创建账号…' : '正在登录…';
+  try {
+    await apiCall(authMode === 'register' ? '/api/auth/register' : '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username, password: password })
+    });
+    $('authPassword').value = '';
+    await initStore();
+    renderList();
+  } catch (err) {
+    $('authMsg').textContent = err.message;
+  } finally {
+    $('authSubmit').disabled = false;
+  }
+});
+$('logoutBtn').addEventListener('click', async function () {
+  try { await apiCall('/api/auth/logout', { method: 'POST' }); } catch (e) { /* 忽略 */ }
+  currentUser = null;
+  words = [];
+  renderList();
+  await initStore();
+  renderList();
+});
+var AI_PRESETS = {
+  deepseek: ['https://api.deepseek.com/v1', 'deepseek-chat'],
+  openrouter: ['https://openrouter.ai/api/v1', 'openai/gpt-4o-mini'],
+  gemini: ['https://generativelanguage.googleapis.com/v1beta/openai/', 'gemini-2.5-flash'],
+  ollama: ['http://host.docker.internal:11434/v1', 'llama3.1']
+};
+document.querySelectorAll('[data-preset]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var p = AI_PRESETS[btn.dataset.preset];
+    if (!p) return;
+    $('aiBaseUrl').value = p[0];
+    $('aiModel').value = p[1];
+    $('aiMsg').textContent = '已填入示例地址和模型，模型名可按你的账号改，再填 Key 保存。';
+  });
+});
+$('aiSaveBtn').addEventListener('click', async function () {
+  $('aiMsg').textContent = '保存中…';
+  try {
+    var r = await apiCall('/api/settings/ai', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ai_base_url: $('aiBaseUrl').value.trim(),
+        ai_model: $('aiModel').value.trim(),
+        ai_api_key: $('aiApiKey').value.trim()
+      })
+    });
+    $('aiApiKey').value = '';
+    $('aiApiKey').placeholder = r.has_api_key ? '已保存，留空表示不改' : 'sk-...';
+    $('aiMsg').textContent = '设置已保存 ✓ 点上方「AI 智能短文」试试。';
+  } catch (err) {
+    $('aiMsg').textContent = '保存失败：' + err.message;
+  }
+});
+$('aiClearKeyBtn').addEventListener('click', async function () {
+  try {
+    await apiCall('/api/settings/ai', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ai_base_url: $('aiBaseUrl').value.trim(),
+        ai_model: $('aiModel').value.trim(),
+        clear_api_key: true
+      })
+    });
+    $('aiApiKey').value = '';
+    $('aiApiKey').placeholder = 'sk-...';
+    $('aiMsg').textContent = '已清除保存的 Key。';
+  } catch (err) {
+    $('aiMsg').textContent = '清除失败：' + err.message;
+  }
+});
+$('regOpenToggle').addEventListener('change', async function (e) {
+  try {
+    await apiCall('/api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ registration_open: e.target.checked })
+    });
+    if (authState) authState.registration_open = e.target.checked;
+    $('aiMsg').textContent = e.target.checked ? '已允许新用户注册。' : '已关闭注册，新用户不能再注册。';
+  } catch (err) {
+    $('aiMsg').textContent = '设置失败：' + err.message;
+    e.target.checked = !e.target.checked;
+  }
+});
+
+/* ---------- 启动 ---------- */
+initStore().then(renderList);
+</script>
+</body>
+</html>

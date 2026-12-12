@@ -1,0 +1,103 @@
+# 单词记录本 Word Notebook
+
+一个可以部署在自己 NAS / 服务器上的英语单词本：记单词、查词自动补中文多义项释义和例句、
+间隔复习，再加上小游戏和 AI 智能短文，让复习不只是翻卡片。
+
+零依赖后端（Python 标准库 + SQLite），一个 Docker 容器搞定，数据全在自己手里。
+
+## 功能
+
+- **多用户**：首个注册账号自动成为管理员（也可用环境变量预置管理员），之后每人注册自己的账号；
+  单词、复习进度、AI 设置互不可见。管理员可在页面里开关「允许新用户注册」。
+- **查词自动补全**：音标、英文释义、例句；中文释义按词性给多义项
+  （如 light → n. 光；灯；亮；灯光 / v. 点燃；发光 / adj. 轻；浅；淡；轻便）。
+  词典源里没例句的词（如 coward）会自动从 Tatoeba 例句库补一条带中文翻译的短句。
+- **间隔复习**：简化 SM-2 算法，答「不认识 / 有点模糊 / 认识了」自动安排下次复习。
+- **趣味复习**：选择题（英译中/中译英）、例句填空、连连看、生词短文（例句串读，高亮点词看释义）。
+  到期词的答题结果会记入复习进度。
+- **🤖 AI 智能短文**：每用户可配自己的 AI 接口（OpenAI 兼容格式），
+  用自己账号里的生词现编一篇 A2 短文，带中文大意和理解题。
+- **备份与迁移**：完整备份 JSON 导出/导入（保留复习进度）、文本备份、导出到 Anki。
+  已存旧词可一键「补例句」「丰富释义」。
+- **发音**：设备自带 TTS 朗读。
+
+## 快速部署（Docker Compose）
+
+```bash
+git clone https://github.com/whitey901010/word-notebook.git
+cd word-notebook
+docker compose up -d --build
+```
+
+浏览器打开 `http://你的服务器IP:8765`：
+
+1. 第一次打开会让你**创建管理员账号**（就是你本人）。
+   也可以在 `docker-compose.yml` 里用 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 预置管理员。
+2. 之后家人朋友打开同一地址，各自注册自己的账号使用。
+3. 手机浏览器打开同一地址，添加到主屏幕即可当 App 用。
+
+飞牛 fnOS：把项目文件夹上传到 NAS，Docker 应用 → Compose → 新建项目，
+选项目文件夹 / `docker-compose.yml`，构建并启动，然后打开 `http://NAS的IP:8765`。
+
+## 配置 AI 智能短文
+
+登录后在页面下方「🤖 智能短文设置」填写，支持一切 OpenAI 兼容接口，页面里有一键预设：
+
+| 服务 | API 地址 | 模型名示例 |
+| --- | --- | --- |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-2.5-flash` |
+| Ollama（本地） | `http://host.docker.internal:11434/v1` | `llama3.1` |
+
+API Key 只存在服务器数据库里，页面永不回显。配好后点「🤖 AI 智能短文」，
+会优先用你到期/学习中的生词生成短文。生成费用由你自己的 API 账号承担。
+
+## 数据与备份
+
+所有数据（账号、单词、复习进度、AI 设置）都在 `data/words.db` 一个文件里。
+备份就是停掉容器后拷走整个 `data` 文件夹；恢复时放回原处再启动。
+也可以在页面里定期导出「完整备份」JSON。
+
+> ⚠️ `data/words.db` 里包含密码哈希和 AI API Key，请像保护密码一样保护这个文件，
+> 不要把它提交到 Git 或发给别人（`.gitignore` 已默认排除）。
+
+## 安全说明
+
+- 为局域网 / 自托管设计。**不要直接把 8765 端口暴露到公网**；
+  需要外网访问请走 Tailscale 等组网工具，或在前面加 HTTPS 反向代理并设置 `COOKIE_SECURE=1`。
+- 密码用 PBKDF2-HMAC-SHA256 加盐哈希存储；会话 Cookie 为 HttpOnly；
+  登录失败 10 次锁定 5 分钟。
+- 查词补全需要联网访问免费词典/翻译/例句接口；离线时可手动填写，记词和复习不受影响。
+
+## 本地开发
+
+不需要 Docker 也能跑（Python 3.10+，零依赖）：
+
+```bash
+DATA_DIR=./data PORT=8765 python3 app/server.py
+# 打开 http://127.0.0.1:8765
+```
+
+项目结构：
+
+```
+app/server.py          后端：多用户、单词 API、AI 短文接口（标准库 + SQLite）
+app/public/index.html  前端：单文件页面（查词、复习、游戏、设置）
+docker-compose.yml     一键部署
+Dockerfile             python:3.12-alpine 镜像
+```
+
+## 路线图
+
+- [ ] AI 短文难度/长度可选，生成历史保存
+- [ ] 单词发音音频、例句朗读
+- [ ] 复习统计与打卡日历
+- [ ] 管理员用户管理（重置密码、删除用户）
+- [ ] PWA 离线支持
+
+欢迎提 Issue 和 PR，一起改进。
+
+## 许可证
+
+[MIT](LICENSE)

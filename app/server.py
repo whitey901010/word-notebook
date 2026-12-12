@@ -1,0 +1,609 @@
+#!/usr/bin/env python3
+# 单词记录本后端：零依赖（Python 标准库 + SQLite），多用户版
+# - 数据文件：$DATA_DIR/words.db（compose 里挂到 NAS 的 ./data 文件夹）
+# - 多用户：首个注册账号自动成为管理员；也可用环境变量 ADMIN_USERNAME/ADMIN_PASSWORD 预置管理员。
+#   之后每人注册自己的账号，单词、复习进度、AI 设置互不可见。
+# - 智能短文：每用户可配 OpenAI 兼容 API（地址/模型/Key），用自己的生词生成 A2 短文。
+#   API Key 只存在服务器数据库里，接口永不回传明文；请保护好 data 文件夹，不要把服务暴露到公网。
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+
+PORT = int(os.environ.get("PORT", "8765"))
+DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
+PUBLIC_DIR = Path(__file__).resolve().parent / "public"
+DB_PATH = DATA_DIR / "words.db"
+LOCK = threading.Lock()
+SESSION_DAYS = int(os.environ.get("SESSION_DAYS", "30"))
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "").lower() in ("1", "true", "yes")
+
+COLUMNS = ["word", "meaning", "example", "tag", "phonetic", "mastered",
+           "interval_days", "ease", "repetitions", "due_at"]
+USERNAME_RE = re.compile(r"^[\w\u4e00-\u9fff-]{2,32}$")
+LOGIN_FAILS = {}  # (ip, username) -> [count, locked_until]
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def connect():
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def hash_password(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+    return f"pbkdf2_sha256$200000${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password, stored):
+    try:
+        _, iterations, salt_hex, digest_hex = stored.split("$")
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations))
+        return hmac.compare_digest(digest.hex(), digest_hex)
+    except (ValueError, AttributeError):
+        return False
+
+
+def init_db():
+    with LOCK, connect() as conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS users (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+              password_hash TEXT NOT NULL,
+              is_admin INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+              token_hash TEXT PRIMARY KEY,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              expires_at TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS user_settings (
+              user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+              ai_base_url TEXT NOT NULL DEFAULT '',
+              ai_model TEXT NOT NULL DEFAULT '',
+              ai_api_key TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS app_settings (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS words (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+              word TEXT NOT NULL,
+              meaning TEXT NOT NULL DEFAULT '',
+              example TEXT NOT NULL DEFAULT '',
+              tag TEXT NOT NULL DEFAULT '',
+              phonetic TEXT NOT NULL DEFAULT '',
+              mastered INTEGER NOT NULL DEFAULT 0,
+              interval_days INTEGER NOT NULL DEFAULT 0,
+              ease REAL NOT NULL DEFAULT 2.5,
+              repetitions INTEGER NOT NULL DEFAULT 0,
+              due_at TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            );
+        """)
+        # 旧版单用户数据库升级：补 user_id 列，旧单词先挂空，首个管理员创建时自动归到他名下
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(words)").fetchall()}
+        if "user_id" not in cols:
+            conn.execute("ALTER TABLE words ADD COLUMN user_id INTEGER")
+        conn.execute("CREATE INDEX IF NOT EXISTS words_user_idx ON words (user_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS words_word_idx ON words (word)")
+        conn.execute("CREATE INDEX IF NOT EXISTS words_due_idx ON words (due_at)")
+        # 可选：环境变量预置管理员（第一次部署时定义的用户）
+        admin_name = os.environ.get("ADMIN_USERNAME", "").strip()
+        admin_pass = os.environ.get("ADMIN_PASSWORD", "")
+        count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        if count == 0 and admin_name and admin_pass:
+            cur = conn.execute(
+                "INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",
+                (admin_name, hash_password(admin_pass), now_iso()))
+            conn.execute("UPDATE words SET user_id = ? WHERE user_id IS NULL", (cur.lastrowid,))
+            print(f"已按环境变量创建管理员账号：{admin_name}", flush=True)
+        conn.commit()
+
+
+def registration_open(conn):
+    row = conn.execute(
+        "SELECT value FROM app_settings WHERE key = 'registration_open'").fetchone()
+    if row is not None:
+        return row[0] == "1"
+    return os.environ.get("ALLOW_REGISTRATION", "1").lower() not in ("0", "false", "no")
+
+
+def row_to_word(row):
+    w = dict(row)
+    w.pop("user_id", None)
+    w["mastered"] = bool(w["mastered"])
+    return w
+
+
+def user_public(row):
+    return {"id": row["id"], "username": row["username"], "is_admin": bool(row["is_admin"])}
+
+
+def clean(data, partial=False):
+    out = {}
+    for key in COLUMNS:
+        if key not in data:
+            if not partial:
+                out[key] = None
+            continue
+        val = data[key]
+        if key in ("word", "meaning", "example", "tag", "phonetic", "due_at"):
+            out[key] = "" if val is None else str(val).strip()
+        elif key == "mastered":
+            out[key] = 1 if val else 0
+        elif key in ("interval_days", "repetitions"):
+            try:
+                out[key] = int(val)
+            except (TypeError, ValueError):
+                out[key] = 0
+        elif key == "ease":
+            try:
+                out[key] = float(val)
+            except (TypeError, ValueError):
+                out[key] = 2.5
+    return out
+
+
+def insert_word(conn, user_id, data):
+    fields = clean(data)
+    if not fields["word"]:
+        return None
+    ts = now_iso()
+    fields["meaning"] = fields["meaning"] or ""
+    fields["example"] = fields["example"] or ""
+    fields["tag"] = fields["tag"] or ""
+    fields["phonetic"] = fields["phonetic"] or ""
+    fields["mastered"] = fields["mastered"] or 0
+    fields["interval_days"] = fields["interval_days"] or 0
+    fields["ease"] = fields["ease"] if fields["ease"] is not None else 2.5
+    fields["repetitions"] = fields["repetitions"] or 0
+    fields["due_at"] = fields["due_at"] or ts
+    created = str(data.get("created_at") or ts)
+    cur = conn.execute(
+        "INSERT INTO words (user_id, word, meaning, example, tag, phonetic, mastered,"
+        " interval_days, ease, repetitions, due_at, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (user_id, fields["word"], fields["meaning"], fields["example"], fields["tag"],
+         fields["phonetic"], fields["mastered"], fields["interval_days"],
+         fields["ease"], fields["repetitions"], fields["due_at"], created, ts))
+    row = conn.execute("SELECT * FROM words WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return row_to_word(row)
+
+
+def ai_settings(conn, user_id):
+    row = conn.execute(
+        "SELECT ai_base_url, ai_model, ai_api_key FROM user_settings WHERE user_id = ?",
+        (user_id,)).fetchone()
+    if row is None:
+        return {"ai_base_url": "", "ai_model": "", "ai_api_key": ""}
+    return dict(row)
+
+
+def generate_story(settings, words, level):
+    base = settings["ai_base_url"].strip().rstrip("/")
+    model = settings["ai_model"].strip()
+    if not base or not model:
+        raise ValueError("还没配 AI 接口：先在「智能短文设置」里填 API 地址和模型名")
+    if not re.match(r"^https?://", base):
+        raise ValueError("API 地址要以 http:// 或 https:// 开头")
+    url = base if base.endswith("/chat/completions") else base + "/chat/completions"
+    word_list = "\n".join(f"- {w['word']}（{w['meaning']}）" for w in words)
+    prompt = (
+        f"Write a short English story for a Chinese learner at CEFR {level} level, "
+        "150-200 words, simple clear sentences, warm and interesting.\n"
+        "Naturally include every target word below at least once, in the sense given, "
+        "and wrap each target word in **bold** markdown every time it appears.\n"
+        "Format exactly:\n"
+        "1) A short title line.\n"
+        "2) The story in 2-3 paragraphs.\n"
+        "3) A line starting with 中文大意： followed by 2-3 Chinese sentences summarizing the story.\n"
+        "4) Three simple comprehension questions in English, numbered 1-3.\n"
+        "5) A final line starting with Answers: followed by the three short answers.\n"
+        f"Target words:\n{word_list}"
+    )
+    payload = json.dumps({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "You are a friendly English teacher writing graded reading stories."},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.7,
+        "max_tokens": 1200,
+    }).encode("utf-8")
+    headers = {"Content-Type": "application/json", "User-Agent": "WordNotebook/2.0"}
+    if settings["ai_api_key"]:
+        headers["Authorization"] = "Bearer " + settings["ai_api_key"]
+    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:300]
+        raise ValueError(f"AI 接口返回 {e.code}：{detail}")
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise ValueError(f"连不上 AI 接口：{e}")
+    try:
+        return data["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise ValueError("AI 接口返回格式不对，请确认这是 OpenAI 兼容接口（/chat/completions）")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "WordNotebook/2.0"
+
+    def log_message(self, fmt, *args):
+        print("%s - %s" % (self.address_string(), fmt % args), flush=True)
+
+    def send_json(self, status, obj, extra_headers=None):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra_headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8")) if raw else {}
+
+    def session_cookie(self, token, max_age):
+        parts = [f"wn_session={token}", "Path=/", "HttpOnly", "SameSite=Lax",
+                 f"Max-Age={max_age}"]
+        if COOKIE_SECURE:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def create_session(self, conn, user_id):
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        expires = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+        conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+            (token_hash, user_id, expires.isoformat().replace("+00:00", "Z"), now_iso()))
+        return token
+
+    def current_user(self, conn):
+        cookie = SimpleCookie(self.headers.get("Cookie") or "")
+        morsel = cookie.get("wn_session")
+        if not morsel or not morsel.value:
+            return None
+        token_hash = hashlib.sha256(morsel.value.encode()).hexdigest()
+        row = conn.execute(
+            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id"
+            " WHERE s.token_hash = ? AND s.expires_at > ?",
+            (token_hash, now_iso())).fetchone()
+        return row
+
+    def require_user(self, conn):
+        user = self.current_user(conn)
+        if user is None:
+            self.send_json(401, {"error": "请先登录"})
+        return user
+
+    # ---------- GET ----------
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/health":
+            return self.send_json(200, {"ok": True, "app": "word-notebook"})
+        if parsed.path == "/api/auth/me":
+            with LOCK, connect() as conn:
+                user = self.current_user(conn)
+                total = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                return self.send_json(200, {
+                    "user": user_public(user) if user else None,
+                    "needs_setup": total == 0,
+                    "registration_open": registration_open(conn) or total == 0,
+                })
+        if parsed.path == "/api/words":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                rows = conn.execute(
+                    "SELECT * FROM words WHERE user_id = ? ORDER BY created_at DESC, id DESC",
+                    (user["id"],)).fetchall()
+            return self.send_json(200, [row_to_word(r) for r in rows])
+        if parsed.path == "/api/settings/ai":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                s = ai_settings(conn, user["id"])
+            return self.send_json(200, {
+                "ai_base_url": s["ai_base_url"], "ai_model": s["ai_model"],
+                "has_api_key": bool(s["ai_api_key"]),
+            })
+        if parsed.path in ("/", "/index.html"):
+            index = PUBLIC_DIR / "index.html"
+            if not index.exists():
+                return self.send_json(500, {"error": "index.html 不存在"})
+            body = index.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        return self.send_json(404, {"error": "not found"})
+
+    # ---------- POST ----------
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        try:
+            data = self.read_json()
+        except (ValueError, UnicodeDecodeError):
+            return self.send_json(400, {"error": "JSON 格式不对"})
+        if not isinstance(data, dict):
+            data = {"words": data}
+
+        if parsed.path == "/api/auth/register":
+            username = str(data.get("username") or "").strip()
+            password = str(data.get("password") or "")
+            if not USERNAME_RE.match(username):
+                return self.send_json(400, {"error": "用户名 2-32 位，只能用字母、数字、中文、_ 和 -"})
+            if len(password) < 6:
+                return self.send_json(400, {"error": "密码至少 6 位"})
+            with LOCK, connect() as conn:
+                total = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                if total > 0 and not registration_open(conn):
+                    return self.send_json(403, {"error": "管理员已关闭注册"})
+                is_admin = 1 if total == 0 else 0
+                try:
+                    cur = conn.execute(
+                        "INSERT INTO users (username, password_hash, is_admin, created_at)"
+                        " VALUES (?, ?, ?, ?)",
+                        (username, hash_password(password), is_admin, now_iso()))
+                except sqlite3.IntegrityError:
+                    return self.send_json(409, {"error": "这个用户名已被注册"})
+                user_id = cur.lastrowid
+                if is_admin:
+                    # 旧版单用户数据归到首个管理员名下
+                    conn.execute("UPDATE words SET user_id = ? WHERE user_id IS NULL", (user_id,))
+                token = self.create_session(conn, user_id)
+                conn.commit()
+                user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            return self.send_json(201, {"user": user_public(user)},
+                                  {"Set-Cookie": self.session_cookie(token, SESSION_DAYS * 86400)})
+
+        if parsed.path == "/api/auth/login":
+            username = str(data.get("username") or "").strip()
+            password = str(data.get("password") or "")
+            key = (self.client_address[0], username.lower())
+            fails, locked_until = LOGIN_FAILS.get(key, (0, 0))
+            if time.time() < locked_until:
+                return self.send_json(429, {"error": "登录失败次数太多，请 5 分钟后再试"})
+            with LOCK, connect() as conn:
+                user = conn.execute(
+                    "SELECT * FROM users WHERE username = ? COLLATE NOCASE", (username,)).fetchone()
+                if user is None or not verify_password(password, user["password_hash"]):
+                    fails += 1
+                    LOGIN_FAILS[key] = (fails, time.time() + 300 if fails >= 10 else 0)
+                    return self.send_json(401, {"error": "用户名或密码不对"})
+                LOGIN_FAILS.pop(key, None)
+                token = self.create_session(conn, user["id"])
+                conn.commit()
+            return self.send_json(200, {"user": user_public(user)},
+                                  {"Set-Cookie": self.session_cookie(token, SESSION_DAYS * 86400)})
+
+        if parsed.path == "/api/auth/logout":
+            cookie = SimpleCookie(self.headers.get("Cookie") or "")
+            morsel = cookie.get("wn_session")
+            if morsel and morsel.value:
+                token_hash = hashlib.sha256(morsel.value.encode()).hexdigest()
+                with LOCK, connect() as conn:
+                    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+                    conn.commit()
+            return self.send_json(200, {"ok": True},
+                                  {"Set-Cookie": self.session_cookie("", 0)})
+
+        if parsed.path == "/api/auth/change-password":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                if not verify_password(str(data.get("old_password") or ""), user["password_hash"]):
+                    return self.send_json(401, {"error": "原密码不对"})
+                new_password = str(data.get("new_password") or "")
+                if len(new_password) < 6:
+                    return self.send_json(400, {"error": "新密码至少 6 位"})
+                conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                             (hash_password(new_password), user["id"]))
+                conn.commit()
+            return self.send_json(200, {"ok": True})
+
+        if parsed.path == "/api/story/generate":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                settings = ai_settings(conn, user["id"])
+                count = max(3, min(10, int(data.get("count") or 8)))
+                rows = conn.execute(
+                    "SELECT * FROM words WHERE user_id = ? AND word != ''"
+                    " ORDER BY (due_at <= ?) DESC, mastered ASC, created_at DESC LIMIT ?",
+                    (user["id"], now_iso(), count)).fetchall()
+            words = [row_to_word(r) for r in rows]
+            if len(words) < 3:
+                return self.send_json(400, {"error": "至少先记 3 个单词，再生成智能短文"})
+            level = str(data.get("level") or "A2").strip()[:10] or "A2"
+            try:
+                story = generate_story(settings, words, level)
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
+            return self.send_json(200, {
+                "story": story,
+                "words": [{"word": w["word"], "meaning": w["meaning"]} for w in words],
+                "model": settings["ai_model"],
+            })
+
+        if parsed.path == "/api/words":
+            if not str(data.get("word") or "").strip():
+                return self.send_json(400, {"error": "word 必填"})
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                word = insert_word(conn, user["id"], data)
+                conn.commit()
+            return self.send_json(201, word)
+
+        if parsed.path == "/api/import":
+            items = data.get("words")
+            if not isinstance(items, list):
+                return self.send_json(400, {"error": "words 必须是数组"})
+            added = skipped = 0
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                existing = {r[0].strip().lower() for r in conn.execute(
+                    "SELECT word FROM words WHERE user_id = ?", (user["id"],)).fetchall()}
+                for item in items:
+                    if not isinstance(item, dict):
+                        skipped += 1
+                        continue
+                    key = str(item.get("word") or "").strip().lower()
+                    if not key or key in existing:
+                        skipped += 1
+                        continue
+                    if insert_word(conn, user["id"], item) is None:
+                        skipped += 1
+                        continue
+                    existing.add(key)
+                    added += 1
+                conn.commit()
+            return self.send_json(200, {"added": added, "skipped": skipped})
+
+        return self.send_json(404, {"error": "not found"})
+
+    # ---------- PUT ----------
+    def do_PUT(self):
+        parsed = urlparse(self.path)
+        try:
+            data = self.read_json()
+        except (ValueError, UnicodeDecodeError):
+            return self.send_json(400, {"error": "JSON 格式不对"})
+        if parsed.path == "/api/settings/ai":
+            base_url = str(data.get("ai_base_url") or "").strip()
+            model = str(data.get("ai_model") or "").strip()
+            if base_url and not re.match(r"^https?://", base_url):
+                return self.send_json(400, {"error": "API 地址要以 http:// 或 https:// 开头"})
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                current = ai_settings(conn, user["id"])
+                api_key = current["ai_api_key"]
+                if data.get("clear_api_key"):
+                    api_key = ""
+                elif str(data.get("ai_api_key") or "").strip():
+                    api_key = str(data["ai_api_key"]).strip()
+                conn.execute(
+                    "INSERT INTO user_settings (user_id, ai_base_url, ai_model, ai_api_key)"
+                    " VALUES (?, ?, ?, ?)"
+                    " ON CONFLICT(user_id) DO UPDATE SET ai_base_url = excluded.ai_base_url,"
+                    " ai_model = excluded.ai_model, ai_api_key = excluded.ai_api_key",
+                    (user["id"], base_url, model, api_key))
+                conn.commit()
+            return self.send_json(200, {"ok": True, "has_api_key": bool(api_key)})
+        if parsed.path == "/api/admin/settings":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                if not user["is_admin"]:
+                    return self.send_json(403, {"error": "只有管理员能改这个设置"})
+                conn.execute(
+                    "INSERT INTO app_settings (key, value) VALUES ('registration_open', ?)"
+                    " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    ("1" if data.get("registration_open") else "0",))
+                conn.commit()
+            return self.send_json(200, {"ok": True})
+        return self.send_json(404, {"error": "not found"})
+
+    # ---------- PATCH / DELETE ----------
+    def do_PATCH(self):
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/words":
+            return self.send_json(404, {"error": "not found"})
+        word_id = (parse_qs(parsed.query).get("id") or [None])[0]
+        if not word_id:
+            return self.send_json(400, {"error": "缺少 id"})
+        try:
+            data = self.read_json()
+        except (ValueError, UnicodeDecodeError):
+            return self.send_json(400, {"error": "JSON 格式不对"})
+        fields = clean(data, partial=True)
+        if "word" in fields and not fields["word"]:
+            return self.send_json(400, {"error": "word 不能为空"})
+        if not fields:
+            return self.send_json(400, {"error": "没有要更新的字段"})
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        with LOCK, connect() as conn:
+            user = self.require_user(conn)
+            if user is None:
+                return
+            cur = conn.execute(
+                f"UPDATE words SET {sets}, updated_at = ? WHERE id = ? AND user_id = ?",
+                (*fields.values(), now_iso(), word_id, user["id"]))
+            if cur.rowcount == 0:
+                return self.send_json(404, {"error": "找不到这条单词"})
+            row = conn.execute("SELECT * FROM words WHERE id = ?", (word_id,)).fetchone()
+            conn.commit()
+        return self.send_json(200, row_to_word(row))
+
+    def do_DELETE(self):
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/words":
+            return self.send_json(404, {"error": "not found"})
+        word_id = (parse_qs(parsed.query).get("id") or [None])[0]
+        if not word_id:
+            return self.send_json(400, {"error": "缺少 id"})
+        with LOCK, connect() as conn:
+            user = self.require_user(conn)
+            if user is None:
+                return
+            conn.execute("DELETE FROM words WHERE id = ? AND user_id = ?", (word_id, user["id"]))
+            conn.commit()
+        return self.send_json(200, {"ok": True})
+
+
+if __name__ == "__main__":
+    init_db()
+    print(f"单词记录本启动：http://0.0.0.0:{PORT}  数据文件：{DB_PATH}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

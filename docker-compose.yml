@@ -1,0 +1,24 @@
+# 单词记录本（飞牛 fnOS / 群晖 / 任意 Docker Compose 都可）
+# 数据存在同目录 data/words.db（所有用户账号、单词、AI 设置都在里面），备份就拷 data 文件夹。
+services:
+  word-notebook:
+    build: .
+    image: word-notebook:latest
+    container_name: word-notebook
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=8765
+      - DATA_DIR=/data
+      # 可选：预置管理员账号（第一次部署时定义的用户）。不填则首个注册账号自动成为管理员。
+      # - ADMIN_USERNAME=admin
+      # - ADMIN_PASSWORD=请改成你自己的强密码
+      # 可选：是否允许新用户注册（管理员也可在页面里开关）
+      # - ALLOW_REGISTRATION=1
+    volumes:
+      - ./data:/data
+    # 让容器能访问宿主机上的 Ollama 等本地 AI 服务（http://host.docker.internal:11434/v1）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
