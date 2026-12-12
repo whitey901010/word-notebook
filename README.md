@@ -5,6 +5,10 @@
 
 零依赖后端（Python 标准库 + SQLite），一个 Docker 容器搞定，数据全在自己手里。
 
+**在线演示**：https://whitey901010.github.io/word-notebook/
+演示版是纯前端单机模式（数据存在你自己的浏览器里），可以体验查词、复习和趣味游戏；
+多用户登录、跨设备同步和 AI 智能短文需要按下面方法部署服务器版。
+
 ## 功能
 
 - **多用户**：首个注册账号自动成为管理员（也可用环境变量预置管理员），之后每人注册自己的账号；
@@ -84,6 +88,7 @@ DATA_DIR=./data PORT=8765 python3 app/server.py
 ```
 app/server.py          后端：多用户、单词 API、AI 短文接口（标准库 + SQLite）
 app/public/index.html  前端：单文件页面（查词、复习、游戏、设置）
+index.html             GitHub Pages 在线演示（与前端同一文件，单机模式运行）
 docker-compose.yml     一键部署
 Dockerfile             python:3.12-alpine 镜像
 ```
