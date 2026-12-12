@@ -102,6 +102,11 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
 .ai-story{font-size:17px;line-height:1.9}
 .ai-story strong{background:#fff0b3;color:#7a5b00;border-radius:4px;padding:0 3px}
 .game-modes button.wide{grid-column:1/-1}
+.main-nav{display:flex;gap:6px;margin:0 0 16px;background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:6px;position:sticky;top:8px;z-index:20}
+.main-nav button{flex:1;border:none;background:none;border-radius:8px;padding:10px 4px;font-size:15px;cursor:pointer;color:#444}
+.main-nav button.active{background:#2e7d5b;color:#fff;font-weight:700}
+.main-nav .nav-badge{display:inline-block;background:#c0392b;color:#fff;font-size:11px;border-radius:9px;padding:0 6px;margin-left:3px;vertical-align:2px}
+.main-nav button.active .nav-badge{background:#fff;color:#c0392b}
 </style>
 </head>
 <body>
@@ -111,6 +116,72 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
     <p class="sub">记单词 · 间隔复习 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
   </header>
 
+  <nav class="main-nav" id="mainNav">
+    <button type="button" data-page="add" class="active">📝 记单词</button>
+    <button type="button" data-page="words">📚 单词本</button>
+    <button type="button" data-page="review">🔁 复习<span class="nav-badge" id="dueBadge" hidden></span></button>
+    <button type="button" data-page="settings">⚙️ 设置</button>
+  </nav>
+
+  <div class="page" id="page-add">
+  <section class="card">
+    <h2>添加单词</h2>
+    <form id="addForm">
+      <label>单词（输入后点查询，自动补释义和例句；也可手动填写直接保存）
+      </label>
+      <div class="row">
+        <input type="text" id="fWord" placeholder="输入英文单词，例如 resilient" required autocomplete="off">
+        <button class="btn" id="lookupBtn" type="button">查询</button>
+      </div>
+      <p id="lookupMsg" class="msg"></p>
+      <div id="lookupResult" class="lookup-result" hidden>
+        <div id="lkPhonetic"></div>
+        <div id="lkDefEn"></div>
+        <div id="lkExample"></div>
+      </div>
+      <label>中文释义
+        <input type="text" id="fMeaning" autocomplete="off" placeholder="查询后自动填草稿，可修改">
+      </label>
+      <label>例句
+        <input type="text" id="fExample" autocomplete="off">
+      </label>
+      <label>标签
+        <input type="text" id="fTag" autocomplete="off" placeholder="可选，如 CET-4">
+      </label>
+      <div style="margin-top:12px"><button class="btn" type="submit">保存单词</button></div>
+    </form>
+  </section>
+
+  </div>
+
+  <div class="page" id="page-words" hidden>
+  <section class="toolbar">
+    <input type="text" id="searchInput" placeholder="搜索单词 / 释义" autocomplete="off">
+    <div class="filters">
+      <button type="button" data-filter="all" class="active">全部</button>
+      <button type="button" data-filter="learning">学习中</button>
+      <button type="button" data-filter="mastered">已掌握</button>
+    </div>
+    <span class="counts" id="counts"></span>
+    <button class="btn secondary" id="backfillBtn" type="button" hidden>补例句</button>
+    <button class="btn secondary" id="enrichBtn" type="button" hidden>丰富释义</button>
+    <div class="export">
+      <button class="btn secondary" id="exportBtn" type="button">导出 ▾</button>
+      <div id="exportMenu" class="export-menu" hidden>
+        <button type="button" id="exportTxt">文本备份</button>
+        <button type="button" id="exportJson">完整备份（可恢复）</button>
+        <button type="button" id="importJsonBtn">导入完整备份</button>
+        <button type="button" id="exportAnki">导出到 Anki</button>
+      </div>
+    </div>
+  </section>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+
+  <main id="wordList"></main>
+  <p id="emptyMsg" class="empty" hidden>还没有单词，去「记单词」页添加一个吧。</p>
+  </div>
+
+  <div class="page" id="page-review" hidden>
   <section class="review-bar">
     <div>
       <div class="due" id="dueCount">今天 0 个待复习</div>
@@ -132,6 +203,13 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
     <p id="gameHint" class="msg"></p>
   </section>
 
+  </div>
+
+  <div class="page" id="page-settings" hidden>
+  <section class="card" id="settingsLocalHint" hidden>
+    <h2>⚙️ 设置</h2>
+    <p class="hint" style="color:#888;font-size:14px;margin:0">当前是单机演示模式，没有账号和 AI 设置。部署服务器版并登录后，这里可以配置 AI 智能短文接口。</p>
+  </section>
   <section class="card" id="aiCard" hidden>
     <h2>🤖 智能短文设置</h2>
     <p class="hint" style="color:#888;font-size:13px;margin:0">填你自己的 AI 接口（OpenAI 兼容格式），生成短文时用你账号里的生词。Key 只存在服务器上，不会显示出来。</p>
@@ -160,59 +238,7 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
     </label>
   </section>
 
-  <section class="card">
-    <h2>添加单词</h2>
-    <div class="row">
-      <input type="text" id="lookupInput" placeholder="输入英文单词，例如 resilient" autocomplete="off">
-      <button class="btn" id="lookupBtn" type="button">查询</button>
-    </div>
-    <p id="lookupMsg" class="msg"></p>
-    <div id="lookupResult" class="lookup-result" hidden>
-      <div id="lkPhonetic"></div>
-      <div id="lkDefEn"></div>
-      <div id="lkExample"></div>
-    </div>
-    <form id="addForm">
-      <label>单词
-        <input type="text" id="fWord" required autocomplete="off">
-      </label>
-      <label>中文释义
-        <input type="text" id="fMeaning" autocomplete="off" placeholder="查询后自动填草稿，可修改">
-      </label>
-      <label>例句
-        <input type="text" id="fExample" autocomplete="off">
-      </label>
-      <label>标签
-        <input type="text" id="fTag" autocomplete="off" placeholder="可选，如 CET-4">
-      </label>
-      <div style="margin-top:12px"><button class="btn" type="submit">保存单词</button></div>
-    </form>
-  </section>
-
-  <section class="toolbar">
-    <input type="text" id="searchInput" placeholder="搜索单词 / 释义" autocomplete="off">
-    <div class="filters">
-      <button type="button" data-filter="all" class="active">全部</button>
-      <button type="button" data-filter="learning">学习中</button>
-      <button type="button" data-filter="mastered">已掌握</button>
-    </div>
-    <span class="counts" id="counts"></span>
-    <button class="btn secondary" id="backfillBtn" type="button" hidden>补例句</button>
-    <button class="btn secondary" id="enrichBtn" type="button" hidden>丰富释义</button>
-    <div class="export">
-      <button class="btn secondary" id="exportBtn" type="button">导出 ▾</button>
-      <div id="exportMenu" class="export-menu" hidden>
-        <button type="button" id="exportTxt">文本备份</button>
-        <button type="button" id="exportJson">完整备份（可恢复）</button>
-        <button type="button" id="importJsonBtn">导入完整备份</button>
-        <button type="button" id="exportAnki">导出到 Anki</button>
-      </div>
-    </div>
-  </section>
-  <input type="file" id="importFile" accept=".json,application/json" hidden>
-
-  <main id="wordList"></main>
-  <p id="emptyMsg" class="empty" hidden>还没有单词，先在上面添加一个吧。</p>
+  </div>
 </div>
 
 <div id="reviewOverlay" class="overlay" hidden>
@@ -442,11 +468,13 @@ function updateUserBar() {
     bar.hidden = false;
     $('userName').textContent = currentUser.username + (currentUser.is_admin ? '（管理员）' : '');
     $('aiCard').hidden = false;
+    $('settingsLocalHint').hidden = true;
     $('adminRegRow').hidden = !currentUser.is_admin;
     if (authState) $('regOpenToggle').checked = !!authState.registration_open;
   } else {
     bar.hidden = true;
     $('aiCard').hidden = true;
+    $('settingsLocalHint').hidden = false;
   }
 }
 function showAuth(me) {
@@ -663,7 +691,7 @@ async function translateZh(word) {
   return '';
 }
 async function lookupWord() {
-  var word = $('lookupInput').value.trim();
+  var word = $('fWord').value.trim();
   if (!word) { setLookupMsg('先输入一个英文单词'); return; }
   setLookupMsg('查询中…');
   $('lookupResult').hidden = true;
@@ -726,6 +754,9 @@ function renderCounts() {
   var due = words.filter(isDue).length;
   $('dueCount').textContent = due > 0 ? ('今天 ' + due + ' 个待复习') : '今天没有到期的词，都在计划里了';
   $('startReviewBtn').disabled = due === 0;
+  var badge = $('dueBadge');
+  badge.hidden = due === 0;
+  badge.textContent = due > 99 ? '99+' : String(due);
   var missingEx = words.filter(function (w) { return w.word && !w.example; }).length;
   var bb = $('backfillBtn');
   if (bb && !bb.disabled) { bb.hidden = missingEx === 0; bb.textContent = '补例句（' + missingEx + '）'; }
@@ -1223,15 +1254,32 @@ async function startAiStory() {
     renderAiStory(data);
   } catch (e) {
     $('gameMain').innerHTML = '<div class="game-feedback">生成失败：' + esc(e.message) +
-      '<br>请检查下方「智能短文设置」里的 API 地址、模型名和 Key 是否正确，账号余额是否充足。</div>' +
+      '<br>请检查「设置」页里智能短文的 API 地址、模型名和 Key 是否正确，账号余额是否充足。</div>' +
       '<div class="grades"><button type="button" class="g-good" data-game-action="ai-again">重试</button>' +
       '<button type="button" class="g-hard" data-game-action="return">返回单词本</button></div>';
   }
 }
 
+/* ---------- 页面导航 ---------- */
+function showPage(name) {
+  if (!document.getElementById('page-' + name)) name = 'add';
+  document.querySelectorAll('.page').forEach(function (el) {
+    el.hidden = el.id !== 'page-' + name;
+  });
+  document.querySelectorAll('#mainNav button').forEach(function (btn) {
+    btn.classList.toggle('active', btn.dataset.page === name);
+  });
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('#mainNav button').forEach(function (btn) {
+  btn.addEventListener('click', function () { showPage(btn.dataset.page); });
+});
+showPage((location.hash || '#add').slice(1));
+
 /* ---------- 事件绑定 ---------- */
 $('lookupBtn').addEventListener('click', lookupWord);
-$('lookupInput').addEventListener('keydown', function (e) {
+$('fWord').addEventListener('keydown', function (e) {
   if (e.key === 'Enter') { e.preventDefault(); lookupWord(); }
 });
 $('addForm').addEventListener('submit', async function (e) {
@@ -1246,7 +1294,6 @@ $('addForm').addEventListener('submit', async function (e) {
   if (!data.word) { setLookupMsg('先填单词'); return; }
   await createWord(data);
   $('addForm').reset();
-  $('lookupInput').value = '';
   $('lookupResult').hidden = true;
   setLookupMsg('已保存 ✓');
   renderList();
