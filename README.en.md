@@ -1,5 +1,7 @@
 # Word Notebook 单词记录本
 
+
+Current version: **v1.3.0** (2026-12-14)
 [中文说明](README.md) | English
 
 A self-hosted English vocabulary notebook for your NAS or home server:
