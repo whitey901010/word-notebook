@@ -68,7 +68,8 @@ def dict_lookup(word):
         if c in d:
             r = d[c]
             return {"word": r[0], "phonetic": r[1], "meaning": r[2],
-                    "tags": r[3], "frq": r[4], "matched": c}
+                    "tags": r[3], "frq": r[4],
+                    "definition": r[5] if len(r) > 5 else "", "matched": c}
     return None
 
 
@@ -298,7 +299,7 @@ def generate_story(settings, words, level):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WordNotebook/1.3.0"
+    server_version = "WordNotebook/1.3.1"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
@@ -574,10 +575,6 @@ class Handler(BaseHTTPRequestHandler):
                 if existing:
                     return self.send_json(200, {"exists": True, "word": row_to_word(existing)})
                 hit = dict_lookup(word) or {}
-                labels = {"zk": "中考", "gk": "高考", "cet4": "CET-4", "cet6": "CET-6",
-                          "ky": "考研", "toefl": "TOEFL", "ielts": "IELTS", "gre": "GRE"}
-                tags = " ".join(labels.get(t, t.upper())
-                                for t in str(hit.get("tags") or "").split())
                 phonetic = hit.get("phonetic") or ""
                 if phonetic and not phonetic.startswith("/"):
                     phonetic = "/" + phonetic.strip("/") + "/"
@@ -585,7 +582,7 @@ class Handler(BaseHTTPRequestHandler):
                     "word": word,
                     "meaning": str(data.get("meaning") or hit.get("meaning") or ""),
                     "example": str(data.get("example") or ""),
-                    "tag": str(data.get("tag") or tags),
+                    "tag": str(data.get("tag") or ""),
                     "phonetic": phonetic,
                 })
                 conn.commit()

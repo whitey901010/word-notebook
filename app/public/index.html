@@ -121,7 +121,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
 <div class="wrap">
   <header>
     <h1>单词记录本</h1>
-    <p class="sub">记单词 · 间隔复习 · v1.3.0 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
+    <p class="sub">记单词 · 间隔复习 · v1.3.1 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
   </header>
 
   <nav class="main-nav" id="mainNav">
@@ -144,7 +144,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
       </div>
       <p id="lookupMsg" class="msg"></p>
       <div id="lookupResult" class="lookup-result" hidden>
-        <div id="lkPhonetic"></div>
+        <div><span id="lkPhonetic"></span> <button class="btn secondary" type="button" id="lkSpeakBtn" hidden style="padding:4px 10px;font-size:13px">🔊 朗读</button></div>
         <div id="lkDefEn"></div>
       </div>
       <label>中文释义
@@ -648,7 +648,7 @@ async function fetchExampleFallback(word) {
       if (score > bestScore) { bestScore = score; best = { text: text, zh: zh }; }
     });
     if (!best) return '';
-    return best.zh ? (best.text + '（' + best.zh + '）') : best.text;
+    return best.text;
   } catch (e) { return ''; }
 }
 async function fetchExampleForWord(word) {
@@ -751,15 +751,14 @@ async function lookupWord() {
       if (hit && hit.found) {
         var phonetic = hit.phonetic ? ('/' + hit.phonetic.replace(/^\/|\/$/g, '') + '/') : '';
         $('lkPhonetic').textContent = phonetic ? ('音标：' + phonetic) : '';
-        var labels = tagLabels(hit.tags);
         var level = levelFromFrq(hit.frq);
         var meta = [];
-        if (labels.length) meta.push('考试：' + labels.join(' · '));
+        if (hit.definition) meta.push('英文释义：' + hit.definition);
         if (level) meta.push('难度参考：' + level + '（词频第 ' + hit.frq + '）');
         $('lkDefEn').textContent = meta.join('　');
         $('lookupResult').hidden = !(phonetic || meta.length);
+        $('lkSpeakBtn').hidden = false;
         $('fMeaning').value = hit.meaning || '';
-        if (labels.length && !$('fTag').value.trim()) $('fTag').value = labels.join(' ');
         setLookupMsg('本地词库已填好释义，例句查询中…（也可以直接保存）');
         var example = await fetchExampleForWord(word);
         if ($('fWord').value.trim() !== word) return;
@@ -791,6 +790,7 @@ async function lookupWord() {
     }
     $('lkPhonetic').textContent = phonetic2 ? ('音标：' + phonetic2) : '';
     $('lkDefEn').textContent = def && def.definition ? ('英文释义：' + def.definition) : '';
+    $('lkSpeakBtn').hidden = false;
     $('lookupResult').hidden = false;
     $('fWord').value = entry.word || word;
     var example2 = firstExample(entry);
@@ -1390,9 +1390,8 @@ async function captureFromReading(word) {
       if (hit && hit.found) {
         meaning = hit.meaning || '';
         phonetic = hit.phonetic ? '/' + hit.phonetic.replace(/^\/|\/$/g, '') + '/' : '';
-        var labels = tagLabels(hit.tags);
         var level = levelFromFrq(hit.frq);
-        meta = [labels.join(' · '), level].filter(Boolean).join('　');
+        meta = [hit.definition || '', level ? ('难度 ' + level) : ''].filter(Boolean).join('　');
       }
     } catch (e) { /* 本地词库查不到走在线 */ }
   }
@@ -1438,6 +1437,7 @@ async function captureFromReading(word) {
 
 /* ---------- 事件绑定 ---------- */
 $('lookupBtn').addEventListener('click', lookupWord);
+$('lkSpeakBtn').addEventListener('click', function () { speak($('fWord').value.trim()); });
 $('readingStartBtn').addEventListener('click', function () {
   readingPassage = $('readingInput').value.trim();
   if (!readingPassage) { $('readingMsg').textContent = '先粘贴一段英文短文'; return; }

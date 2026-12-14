@@ -3,7 +3,7 @@
 
 用法: 先下载 ecdict.csv 到本目录或 /tmp，再运行:
     python3 tools/build_dict.py [ecdict.csv 路径]
-输出: app/dict.json.gz —— [word, phonetic, 中文释义, 考试标签, 词频排名] 数组。
+输出: app/dict.json.gz —— [word, phonetic, 中文释义, 考试标签, 词频排名, 英文释义] 数组。
 只保留词频前 60000 或带考试标签的词（约 4.1 万条，压缩后约 1.3MB）。
 """
 import csv, gzip, json, re, sys
@@ -27,7 +27,10 @@ with src.open(encoding="utf-8") as f:
         tr = " / ".join(lines).replace(", ", "；").replace(",", "；")
         if not tr:
             continue
-        rows.append([w.lower(), r["phonetic"].strip(), tr, tag, frq])
+        definition = r["definition"].replace("\\n", "\n").strip()
+        dlines = [l.strip() for l in definition.split("\n") if l.strip()]
+        definition = "; ".join(dlines[:2])[:240]
+        rows.append([w.lower(), r["phonetic"].strip(), tr, tag, frq, definition])
 data = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()
 out.write_bytes(gzip.compress(data, 9))
 print(f"{len(rows)} entries -> {out} ({out.stat().st_size/1048576:.2f} MB)")
