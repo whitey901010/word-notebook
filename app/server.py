@@ -5,6 +5,7 @@
 #   之后每人注册自己的账号，单词、复习进度、AI 设置互不可见。
 # - 智能短文：每用户可配 OpenAI 兼容 API（地址/模型/Key），用自己的生词生成 A2 短文。
 #   API Key 只存在服务器数据库里，接口永不回传明文；请保护好 data 文件夹，不要把服务暴露到公网。
+import gzip
 import hashlib
 import hmac
 import json
@@ -34,6 +35,41 @@ COLUMNS = ["word", "meaning", "example", "tag", "phonetic", "mastered",
            "interval_days", "ease", "repetitions", "due_at"]
 USERNAME_RE = re.compile(r"^[\w\u4e00-\u9fff-]{2,32}$")
 LOGIN_FAILS = {}  # (ip, username) -> [count, locked_until]
+
+# 内置离线词库（ECDICT 精简版，约 4.1 万词，见 tools/build_dict.py）
+DICT_PATH = Path(__file__).resolve().parent / "dict.json.gz"
+_DICT = None
+
+
+def load_dict():
+    global _DICT
+    if _DICT is None:
+        try:
+            rows = json.loads(gzip.decompress(DICT_PATH.read_bytes()))
+            _DICT = {r[0]: r for r in rows}
+        except Exception:
+            _DICT = {}
+    return _DICT
+
+
+def dict_lookup(word):
+    d = load_dict()
+    w = word.strip().lower()
+    candidates = [w]
+    if w.endswith("ies") and len(w) > 3:
+        candidates.append(w[:-3] + "y")
+    for suf in ("ing", "ed", "es", "s"):
+        if w.endswith(suf) and len(w) > len(suf) + 2:
+            base = w[:-len(suf)]
+            candidates += [base, base + "e"]
+            if len(base) >= 2 and base[-1] == base[-2]:
+                candidates.append(base[:-1])
+    for c in candidates:
+        if c in d:
+            r = d[c]
+            return {"word": r[0], "phonetic": r[1], "meaning": r[2],
+                    "tags": r[3], "frq": r[4], "matched": c}
+    return None
 
 
 def now_iso():
@@ -86,6 +122,11 @@ def init_db():
               ai_base_url TEXT NOT NULL DEFAULT '',
               ai_model TEXT NOT NULL DEFAULT '',
               ai_api_key TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS api_tokens (
+              token_hash TEXT PRIMARY KEY,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS app_settings (
               key TEXT PRIMARY KEY,
@@ -268,6 +309,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -296,7 +340,23 @@ class Handler(BaseHTTPRequestHandler):
             (token_hash, user_id, expires.isoformat().replace("+00:00", "Z"), now_iso()))
         return token
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def current_user(self, conn):
+        auth = self.headers.get("Authorization") or ""
+        if auth.startswith("Bearer "):
+            token_hash = hashlib.sha256(auth[7:].strip().encode()).hexdigest()
+            row = conn.execute(
+                "SELECT u.* FROM api_tokens t JOIN users u ON u.id = t.user_id"
+                " WHERE t.token_hash = ?", (token_hash,)).fetchone()
+            if row:
+                return row
         cookie = SimpleCookie(self.headers.get("Cookie") or "")
         morsel = cookie.get("wn_session")
         if not morsel or not morsel.value:
@@ -318,7 +378,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/health":
-            return self.send_json(200, {"ok": True, "app": "word-notebook"})
+            return self.send_json(200, {"ok": True, "app": "word-notebook",
+                                        "dict_entries": len(load_dict())})
+        if parsed.path == "/api/dict":
+            word = (parse_qs(parsed.query).get("word") or [""])[0]
+            hit = dict_lookup(word) if word else None
+            if hit:
+                return self.send_json(200, {"found": True, **hit})
+            return self.send_json(200, {"found": False})
         if parsed.path == "/api/auth/me":
             with LOCK, connect() as conn:
                 user = self.current_user(conn)
@@ -337,6 +404,14 @@ class Handler(BaseHTTPRequestHandler):
                     "SELECT * FROM words WHERE user_id = ? ORDER BY created_at DESC, id DESC",
                     (user["id"],)).fetchall()
             return self.send_json(200, [row_to_word(r) for r in rows])
+        if parsed.path == "/api/settings/token":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                n = conn.execute("SELECT COUNT(*) FROM api_tokens WHERE user_id = ?",
+                                 (user["id"],)).fetchone()[0]
+            return self.send_json(200, {"has_token": n > 0})
         if parsed.path == "/api/settings/ai":
             with LOCK, connect() as conn:
                 user = self.require_user(conn)
@@ -471,6 +546,51 @@ class Handler(BaseHTTPRequestHandler):
                 "model": settings["ai_model"],
             })
 
+        if parsed.path == "/api/settings/token":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                conn.execute("DELETE FROM api_tokens WHERE user_id = ?", (user["id"],))
+                token = "wn_" + secrets.token_urlsafe(32)
+                conn.execute(
+                    "INSERT INTO api_tokens (token_hash, user_id, created_at) VALUES (?, ?, ?)",
+                    (hashlib.sha256(token.encode()).hexdigest(), user["id"], now_iso()))
+                conn.commit()
+            return self.send_json(200, {"token": token})
+        if parsed.path == "/api/capture":
+            # 抓词入口（阅读页 / 浏览器插件）：只给单词和上下文例句，
+            # 服务器用内置词库补释义、音标、考试标签；已有的词不重复存。
+            word = str(data.get("word") or "").strip()
+            if not word:
+                return self.send_json(400, {"error": "word 必填"})
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                existing = conn.execute(
+                    "SELECT * FROM words WHERE user_id = ? AND lower(word) = lower(?)",
+                    (user["id"], word)).fetchone()
+                if existing:
+                    return self.send_json(200, {"exists": True, "word": row_to_word(existing)})
+                hit = dict_lookup(word) or {}
+                labels = {"zk": "中考", "gk": "高考", "cet4": "CET-4", "cet6": "CET-6",
+                          "ky": "考研", "toefl": "TOEFL", "ielts": "IELTS", "gre": "GRE"}
+                tags = " ".join(labels.get(t, t.upper())
+                                for t in str(hit.get("tags") or "").split())
+                phonetic = hit.get("phonetic") or ""
+                if phonetic and not phonetic.startswith("/"):
+                    phonetic = "/" + phonetic.strip("/") + "/"
+                saved = insert_word(conn, user["id"], {
+                    "word": word,
+                    "meaning": str(data.get("meaning") or hit.get("meaning") or ""),
+                    "example": str(data.get("example") or ""),
+                    "tag": str(data.get("tag") or tags),
+                    "phonetic": phonetic,
+                })
+                conn.commit()
+            return self.send_json(200, {"exists": False, "word": saved,
+                                        "dict_found": bool(hit)})
         if parsed.path == "/api/words":
             if not str(data.get("word") or "").strip():
                 return self.send_json(400, {"error": "word 必填"})
@@ -589,6 +709,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/api/settings/token":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                conn.execute("DELETE FROM api_tokens WHERE user_id = ?", (user["id"],))
+                conn.commit()
+            return self.send_json(200, {"ok": True})
         if parsed.path != "/api/words":
             return self.send_json(404, {"error": "not found"})
         word_id = (parse_qs(parsed.query).get("id") or [None])[0]

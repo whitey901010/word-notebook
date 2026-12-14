@@ -107,6 +107,14 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
 .main-nav button.active{background:#2e7d5b;color:#fff;font-weight:700}
 .main-nav .nav-badge{display:inline-block;background:#c0392b;color:#fff;font-size:11px;border-radius:9px;padding:0 6px;margin-left:3px;vertical-align:2px}
 .main-nav button.active .nav-badge{background:#fff;color:#c0392b}
+textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-radius:8px;font-family:inherit;line-height:1.7}
+.reading-text{font-size:18px;line-height:2.1;background:#fffdf4;border:1px solid #f0e6c8;border-radius:12px;padding:16px;white-space:pre-wrap}
+.reading-text .rw{cursor:pointer;border-radius:4px;padding:0 1px}
+.reading-text .rw:hover{background:#dcefe3}
+.reading-text .rw.saved{background:#e8f0e9;color:#2e7d5b;font-weight:700}
+.reading-text .rw.picked{background:#fff0b3}
+.capture-panel{margin-top:12px;background:#f0f7f2;border-radius:10px;padding:12px 14px}
+.capture-panel .cw{font-size:20px;font-weight:700}
 </style>
 </head>
 <body>
@@ -119,6 +127,7 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
   <nav class="main-nav" id="mainNav">
     <button type="button" data-page="add" class="active">📝 记单词</button>
     <button type="button" data-page="words">📚 单词本</button>
+    <button type="button" data-page="reading">📖 阅读抓词</button>
     <button type="button" data-page="review">🔁 复习<span class="nav-badge" id="dueBadge" hidden></span></button>
     <button type="button" data-page="settings">⚙️ 设置</button>
   </nav>
@@ -137,7 +146,6 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
       <div id="lookupResult" class="lookup-result" hidden>
         <div id="lkPhonetic"></div>
         <div id="lkDefEn"></div>
-        <div id="lkExample"></div>
       </div>
       <label>中文释义
         <input type="text" id="fMeaning" autocomplete="off" placeholder="查询后自动填草稿，可修改">
@@ -179,6 +187,21 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
 
   <main id="wordList"></main>
   <p id="emptyMsg" class="empty" hidden>还没有单词，去「记单词」页添加一个吧。</p>
+  </div>
+
+  <div class="page" id="page-reading" hidden>
+  <section class="card">
+    <h2>📖 阅读抓词</h2>
+    <p class="hint" style="color:#888;font-size:13px;margin:0 0 10px">把英文短文粘贴进来，点任意生词就能看释义、一键加入单词本（例句会自动带上原文那一句）。已经在库里的词会标绿。</p>
+    <textarea id="readingInput" rows="6" placeholder="Paste an English passage here…"></textarea>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" type="button" id="readingStartBtn">开始阅读</button>
+      <button class="btn secondary" type="button" id="readingClearBtn">清空</button>
+    </div>
+    <p id="readingMsg" class="msg"></p>
+    <div id="readingText" class="reading-text" hidden></div>
+    <div id="capturePanel" class="capture-panel" hidden></div>
+  </section>
   </div>
 
   <div class="page" id="page-review" hidden>
@@ -236,6 +259,15 @@ input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;
     <label id="adminRegRow" hidden style="margin-top:10px">
       <input type="checkbox" id="regOpenToggle" style="width:auto"> 允许新用户注册（管理员开关）
     </label>
+  </section>
+  <section class="card" id="tokenCard" hidden>
+    <h2>🧩 浏览器插件抓词</h2>
+    <p class="hint" style="color:#888;font-size:13px;margin:0">生成一个访问令牌，填到浏览器插件里，就能在任何网页上选中生词一键存进你的单词本。令牌只显示一次，泄露了就重新生成，旧的自动失效。</p>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" type="button" id="tokenGenBtn">生成令牌</button>
+      <button class="btn secondary" type="button" id="tokenRevokeBtn">撤销令牌</button>
+    </div>
+    <p id="tokenMsg" class="msg" style="word-break:break-all"></p>
   </section>
 
   </div>
@@ -469,12 +501,14 @@ function updateUserBar() {
     $('userName').textContent = currentUser.username + (currentUser.is_admin ? '（管理员）' : '');
     $('aiCard').hidden = false;
     $('settingsLocalHint').hidden = true;
+    $('tokenCard').hidden = false;
     $('adminRegRow').hidden = !currentUser.is_admin;
     if (authState) $('regOpenToggle').checked = !!authState.registration_open;
   } else {
     bar.hidden = true;
     $('aiCard').hidden = true;
     $('settingsLocalHint').hidden = false;
+    $('tokenCard').hidden = true;
   }
 }
 function showAuth(me) {
@@ -690,19 +724,63 @@ async function translateZh(word) {
   } catch (e) { /* 翻译失败，留空手动填 */ }
   return '';
 }
+var TAG_LABELS = { zk: '中考', gk: '高考', cet4: 'CET-4', cet6: 'CET-6',
+  ky: '考研', toefl: 'TOEFL', ielts: 'IELTS', gre: 'GRE' };
+function tagLabels(tags) {
+  return String(tags || '').split(/\s+/).filter(Boolean)
+    .map(function (t) { return TAG_LABELS[t] || t.toUpperCase(); });
+}
+function levelFromFrq(frq) {
+  if (!frq) return '';
+  if (frq <= 1000) return 'A1';
+  if (frq <= 2000) return 'A2';
+  if (frq <= 3500) return 'B1';
+  if (frq <= 6000) return 'B2';
+  if (frq <= 10000) return 'C1';
+  return 'C2';
+}
 async function lookupWord() {
   var word = $('fWord').value.trim();
   if (!word) { setLookupMsg('先输入一个英文单词'); return; }
   setLookupMsg('查询中…');
   $('lookupResult').hidden = true;
-  try {
-    var data = await fetchJson('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word), 10000);
-    var entry = data && data[0];
-    if (!entry) throw new Error('empty');
-    var phonetic = entry.phonetic || '';
-    if (!phonetic && Array.isArray(entry.phonetics)) {
-      var p = entry.phonetics.find(function (x) { return x && x.text; });
-      if (p) phonetic = p.text;
+  /* 1) 先查服务器内置离线词库（4.1 万词），秒回；例句再在线补 */
+  if (apiMode) {
+    try {
+      var hit = await fetchJson('/api/dict?word=' + encodeURIComponent(word), 3000);
+      if (hit && hit.found) {
+        var phonetic = hit.phonetic ? ('/' + hit.phonetic.replace(/^\/|\/$/g, '') + '/') : '';
+        $('lkPhonetic').textContent = phonetic ? ('音标：' + phonetic) : '';
+        var labels = tagLabels(hit.tags);
+        var level = levelFromFrq(hit.frq);
+        var meta = [];
+        if (labels.length) meta.push('考试：' + labels.join(' · '));
+        if (level) meta.push('难度参考：' + level + '（词频第 ' + hit.frq + '）');
+        $('lkDefEn').textContent = meta.join('　');
+        $('lookupResult').hidden = !(phonetic || meta.length);
+        $('fMeaning').value = hit.meaning || '';
+        if (labels.length && !$('fTag').value.trim()) $('fTag').value = labels.join(' ');
+        setLookupMsg('本地词库已填好释义，例句查询中…（也可以直接保存）');
+        var example = await fetchExampleForWord(word);
+        if ($('fWord').value.trim() !== word) return;
+        if (example && !$('fExample').value.trim()) $('fExample').value = example;
+        setLookupMsg(example ? '已自动填入释义和例句，确认无误后点保存'
+                             : '释义已填好，例句没查到，可手动补或先保存');
+        return;
+      }
+    } catch (e) { /* 本地词库不可用，走在线查询 */ }
+  }
+  /* 2) 在线查询：词典和中文释义并行请求，不再排队等 */
+  var dictP = fetchJson('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word), 10000)
+    .catch(function () { return null; });
+  var glossP = translateZhRich(word).catch(function () { return ''; });
+  var data = await dictP;
+  var entry = data && data[0];
+  if (entry) {
+    var phonetic2 = entry.phonetic || '';
+    if (!phonetic2 && Array.isArray(entry.phonetics)) {
+      var pp = entry.phonetics.find(function (x) { return x && x.text; });
+      if (pp) phonetic2 = pp.text;
     }
     var def = null;
     if (Array.isArray(entry.meanings)) {
@@ -711,28 +789,23 @@ async function lookupWord() {
         if (Array.isArray(defs) && defs.length) def = defs[0];
       }
     }
-    var defEn = def ? (def.definition || '') : '';
-    var example = firstExample(entry);
-    var exampleFromFallback = false;
-    if (!example) { example = await fetchExampleFallback(entry.word || word); exampleFromFallback = !!example; }
-    $('lkPhonetic').textContent = phonetic ? ('音标：' + phonetic) : '';
-    $('lkDefEn').textContent = defEn ? ('英文释义：' + defEn) : '';
-    $('lkExample').textContent = example ? ('例句：' + example) : '';
+    $('lkPhonetic').textContent = phonetic2 ? ('音标：' + phonetic2) : '';
+    $('lkDefEn').textContent = def && def.definition ? ('英文释义：' + def.definition) : '';
     $('lookupResult').hidden = false;
     $('fWord').value = entry.word || word;
-    $('fExample').value = example;
-    /* 中文释义草稿：先试 MyMemory，不行再试 Google 翻译，都不行就留空手动填 */
-    var gloss = await translateZhRich(word);
-    $('fMeaning').value = gloss;
-    var exNote = exampleFromFallback ? '词典里没例句，已从 Tatoeba 例句库补了一条。' : '';
-    setLookupMsg(exNote + (gloss ? '已自动填入释义草稿，确认无误后点保存' : '词典释义已填入，翻译接口暂时不可用，中文释义可手动填写，也可先保存之后再编辑补充'));
-  } catch (e) {
-    $('fWord').value = word;
-    var fbExample = await fetchExampleFallback(word);
-    var fbGloss = await translateZhRich(word);
-    if (fbExample) $('fExample').value = fbExample;
-    if (fbGloss) $('fMeaning').value = fbGloss;
-    setLookupMsg((fbExample || fbGloss) ? '词典里没有这个词，已尽量补上中文/例句，确认后保存' : '词典里没有这个词，可以手动填写释义后保存');
+    var example2 = firstExample(entry);
+    if (!example2) example2 = await fetchExampleFallback(entry.word || word);
+    if (example2) $('fExample').value = example2;
+    var gloss = await glossP;
+    if (gloss) $('fMeaning').value = gloss;
+    setLookupMsg(gloss ? '已自动填入释义草稿，确认无误后点保存'
+                       : '词典释义已填入，翻译接口暂时不可用，中文释义可手动填写，也可先保存之后再编辑补充');
+  } else {
+    var fb = await Promise.all([fetchExampleFallback(word), glossP]);
+    if (fb[0]) $('fExample').value = fb[0];
+    if (fb[1]) $('fMeaning').value = fb[1];
+    setLookupMsg((fb[0] || fb[1]) ? '词典里没有这个词，已尽量补上中文/例句，确认后保存'
+                                  : '词典里没有这个词，可以手动填写释义后保存');
   }
 }
 
@@ -1277,8 +1350,125 @@ document.querySelectorAll('#mainNav button').forEach(function (btn) {
 });
 showPage((location.hash || '#add').slice(1));
 
+/* ---------- 阅读抓词 ---------- */
+var readingPassage = '';
+function savedWordSet() {
+  var set = {};
+  words.forEach(function (w) { set[String(w.word || '').toLowerCase()] = true; });
+  return set;
+}
+function renderReading() {
+  var box = $('readingText');
+  var saved = savedWordSet();
+  var parts = readingPassage.split(/([A-Za-z][A-Za-z\-']*)/g);
+  box.innerHTML = parts.map(function (part) {
+    if (/^[A-Za-z][A-Za-z\-']*$/.test(part)) {
+      var cls = 'rw' + (saved[part.toLowerCase()] ? ' saved' : '');
+      return '<span class="' + cls + '" data-rw="' + esc(part) + '">' + esc(part) + '</span>';
+    }
+    return esc(part);
+  }).join('');
+  box.hidden = !readingPassage;
+}
+function sentenceFor(word) {
+  var sentences = readingPassage.replace(/\s+/g, ' ')
+    .match(/[^.!?。！？]+[.!?。！？]+|[^.!?。！？]+$/g) || [];
+  var re = new RegExp('\\b' + word.replace(/[-']/g, '\\$&') + '\\b', 'i');
+  for (var i = 0; i < sentences.length; i++) {
+    if (re.test(sentences[i])) return sentences[i].trim();
+  }
+  return '';
+}
+async function captureFromReading(word) {
+  var panel = $('capturePanel');
+  panel.hidden = false;
+  panel.innerHTML = '<span class="cw">' + esc(word) + '</span> 查询中…';
+  var meaning = '', phonetic = '', meta = '';
+  if (apiMode) {
+    try {
+      var hit = await fetchJson('/api/dict?word=' + encodeURIComponent(word), 3000);
+      if (hit && hit.found) {
+        meaning = hit.meaning || '';
+        phonetic = hit.phonetic ? '/' + hit.phonetic.replace(/^\/|\/$/g, '') + '/' : '';
+        var labels = tagLabels(hit.tags);
+        var level = levelFromFrq(hit.frq);
+        meta = [labels.join(' · '), level].filter(Boolean).join('　');
+      }
+    } catch (e) { /* 本地词库查不到走在线 */ }
+  }
+  if (!meaning) meaning = await translateZhRich(word).catch(function () { return ''; });
+  var already = !!savedWordSet()[word.toLowerCase()];
+  var example = sentenceFor(word);
+  panel.innerHTML =
+    '<span class="cw">' + esc(word) + '</span> ' +
+    '<span class="phonetic">' + esc(phonetic) + '</span>' +
+    (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') +
+    '<div class="meaning">' + esc(meaning || '（没查到释义，可以先存下来再补）') + '</div>' +
+    (example ? '<div class="example">例：' + esc(example) + '</div>' : '') +
+    '<div style="margin-top:10px">' +
+    (already
+      ? '<button class="btn secondary" type="button" disabled>✓ 已在单词本</button>'
+      : '<button class="btn" type="button" id="captureSaveBtn">加入单词本</button>') +
+    ' <button class="btn secondary" type="button" id="captureSpeakBtn">🔊 朗读</button></div>' +
+    '<p id="captureMsg" class="msg"></p>';
+  $('captureSpeakBtn').addEventListener('click', function () { speak(word); });
+  var saveBtn = $('captureSaveBtn');
+  if (saveBtn) saveBtn.addEventListener('click', async function () {
+    saveBtn.disabled = true;
+    try {
+      if (apiMode) {
+        var r = await apiCall('/api/capture', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ word: word, meaning: meaning, example: example })
+        });
+        if (r.word) words.unshift(normalize(r.word));
+        $('captureMsg').textContent = r.exists ? '已经在单词本里了' : '已加入 ✓ 复习时见';
+      } else {
+        await createWord({ word: word, meaning: meaning, example: example, tag: '', phonetic: phonetic });
+        $('captureMsg').textContent = '已加入 ✓';
+      }
+      saveBtn.textContent = '✓ 已加入';
+      renderList(); renderReading();
+    } catch (e) {
+      saveBtn.disabled = false;
+      $('captureMsg').textContent = '保存失败：' + e.message;
+    }
+  });
+}
+
 /* ---------- 事件绑定 ---------- */
 $('lookupBtn').addEventListener('click', lookupWord);
+$('readingStartBtn').addEventListener('click', function () {
+  readingPassage = $('readingInput').value.trim();
+  if (!readingPassage) { $('readingMsg').textContent = '先粘贴一段英文短文'; return; }
+  $('readingMsg').textContent = '点任意单词看释义、抓词。绿色的已经在你的单词本里。';
+  $('capturePanel').hidden = true;
+  renderReading();
+});
+$('readingClearBtn').addEventListener('click', function () {
+  $('readingInput').value = ''; readingPassage = '';
+  $('readingText').hidden = true; $('capturePanel').hidden = true;
+  $('readingMsg').textContent = '';
+});
+$('readingText').addEventListener('click', function (e) {
+  var el = e.target.closest('[data-rw]');
+  if (!el) return;
+  document.querySelectorAll('#readingText .rw.picked').forEach(function (x) { x.classList.remove('picked'); });
+  el.classList.add('picked');
+  captureFromReading(el.dataset.rw);
+});
+$('tokenGenBtn').addEventListener('click', async function () {
+  try {
+    var r = await apiCall('/api/settings/token', { method: 'POST' });
+    $('tokenMsg').textContent = '令牌（只显示这一次，复制到插件设置里）：' + r.token;
+  } catch (e) { $('tokenMsg').textContent = '生成失败：' + e.message; }
+});
+$('tokenRevokeBtn').addEventListener('click', async function () {
+  try {
+    await apiCall('/api/settings/token', { method: 'DELETE' });
+    $('tokenMsg').textContent = '令牌已撤销，插件将无法再抓词。';
+  } catch (e) { $('tokenMsg').textContent = '撤销失败：' + e.message; }
+});
 $('fWord').addEventListener('keydown', function (e) {
   if (e.key === 'Enter') { e.preventDefault(); lookupWord(); }
 });

@@ -15,9 +15,13 @@
 
 - **多用户**：首个注册账号自动成为管理员（也可用环境变量预置管理员），之后每人注册自己的账号；
   单词、复习进度、AI 设置互不可见。管理员可在页面里开关「允许新用户注册」。
-- **查词自动补全**：音标、英文释义、例句；中文释义按词性给多义项
-  （如 light → n. 光；灯；亮；灯光 / v. 点燃；发光 / adj. 轻；浅；淡；轻便）。
-  词典源里没例句的词（如 coward）会自动从 Tatoeba 例句库补一条带中文翻译的短句。
+- **内置离线词库**：4.1 万词（ECDICT 精简版），查词秒回中文多义项释义、音标，
+  自动标注考试标签（中考/高考/CET-4/CET-6/考研/TOEFL/IELTS/GRE）和难度参考（A1–C2）。
+  例句在线补：词典源里没例句的词（如 coward）会自动从 Tatoeba 例句库补一条带中文翻译的短句。
+- **📖 阅读抓词**：粘贴英文短文，点任意生词看释义、一键加入单词本，
+  例句自动带原文那一句；已在库里的词标绿。
+- **🧩 浏览器插件**：`extension/` 文件夹，Firefox/Chrome 可用。
+  任意网页选中生词右键一键存入（设置页生成令牌），详见 extension/README.md。
 - **间隔复习**：简化 SM-2 算法，答「不认识 / 有点模糊 / 认识了」自动安排下次复习。
 - **趣味复习**：选择题（英译中/中译英）、例句填空、连连看、生词短文（例句串读，高亮点词看释义）。
   到期词的答题结果会记入复习进度。
@@ -89,6 +93,8 @@ DATA_DIR=./data PORT=8765 python3 app/server.py
 
 ```
 app/server.py          后端：多用户、单词 API、AI 短文接口（标准库 + SQLite）
+app/dict.json.gz       内置离线词库（ECDICT 精简，4.1 万词）
+extension/             浏览器抓词插件（Firefox / Chrome）
 app/public/index.html  前端：单文件页面（查词、复习、游戏、设置）
 index.html             GitHub Pages 在线演示（与前端同一文件，单机模式运行）
 docker-compose.yml     一键部署
@@ -109,3 +115,5 @@ Dockerfile             python:3.12-alpine 镜像
 ## 许可证
 
 [MIT](LICENSE)
+
+词库数据来自 [ECDICT](https://github.com/skywind3000/ECDICT)（MIT 许可证），精简方法见 `tools/build_dict.py`。

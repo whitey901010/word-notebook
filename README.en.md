@@ -26,11 +26,17 @@ deployment below.
   one via environment variables); everyone else registers their own account.
   Words, review progress and AI settings are isolated per user. The admin
   can open/close registration from the page.
-- **Auto-fill lookup**: phonetics, English definition, example sentence, and
-  Chinese meanings grouped by part of speech (e.g. *light* → n. 光；灯；亮；
-  v. 点燃；发光 / adj. 轻；浅；淡）. Words with no example in the dictionary
-  source (e.g. *coward*) automatically get a short sentence with Chinese
-  translation from the Tatoeba corpus.
+- **Built-in offline dictionary**: 41k entries (trimmed ECDICT) for instant
+  lookup — Chinese meanings grouped by part of speech, phonetics, exam tags
+  (CET-4/CET-6/TOEFL/IELTS/GRE…) and an A1–C2 difficulty estimate.
+  Example sentences are fetched online; words with none in the dictionary
+  source (e.g. *coward*) get one with Chinese translation from Tatoeba.
+- **📖 Reading capture**: paste an English passage, tap any word to see its
+  meaning and save it with the original sentence as the example. Words
+  already in your notebook are highlighted green.
+- **🧩 Browser extension**: in `extension/` (Firefox/Chrome). Select a word
+  on any web page, right-click to save it (token generated in Settings).
+  See extension/README.md.
 - **Spaced repetition**: simplified SM-2; grade yourself
   "forgot / fuzzy / know it" and the next review is scheduled for you.
 - **Fun review games**: multiple choice (EN→ZH and ZH→EN), fill-in-the-blank
@@ -139,3 +145,5 @@ Issues and PRs are welcome.
 ## License
 
 [MIT](LICENSE)
+
+Dictionary data from [ECDICT](https://github.com/skywind3000/ECDICT) (MIT), trimmed by `tools/build_dict.py`.

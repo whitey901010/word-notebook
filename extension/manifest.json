@@ -1,0 +1,1 @@
+{"action":{"default_popup":"popup.html","default_title":"单词记录本抓词"},"background":{"service_worker":"background.js"},"description":"在任意网页选中英文生词，一键存进自托管的单词记录本","host_permissions":["http://*/*","https://*/*"],"manifest_version":3,"name":"单词记录本抓词","options_page":"options.html","permissions":["contextMenus","storage","activeTab","scripting","notifications"],"version":"1.0.0"}

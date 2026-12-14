@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;width:300px;padding:14px;margin:0;color:#222}
+h3{margin:0 0 10px;font-size:16px}
+label{display:block;font-size:13px;color:#444;margin:8px 0 3px}
+input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:14px}
+button{border:none;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer;background:#2e7d5b;color:#fff;margin-top:10px}
+button.secondary{background:#eee;color:#222}
+#msg{font-size:13px;color:#8a6d1b;min-height:18px;word-break:break-all}
+.hint{font-size:12px;color:#888}
+</style>
+</head>
+<body>
+<h3>📚 单词记录本抓词</h3>
+<p class="hint">在网页上选中生词，右键「加入单词记录本」即可。也可以在这里手动输入：</p>
+<label>单词</label>
+<input id="word" type="text" placeholder="例如 resilient">
+<button id="captureBtn">加入单词本</button>
+<p id="msg"></p>
+<hr style="border:none;border-top:1px solid #eee">
+<label>服务器地址（NAS 地址）</label>
+<input id="server" type="text" placeholder="http://192.168.1.10:8765">
+<label>访问令牌（在单词本「设置」页生成）</label>
+<input id="token" type="password" placeholder="wn_...">
+<button id="saveBtn" class="secondary">保存设置</button>
+<script src="popup.js"></script>
+</body>
+</html>
