@@ -298,7 +298,7 @@ def generate_story(settings, words, level):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WordNotebook/2.0"
+    server_version = "WordNotebook/1.3.0"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
