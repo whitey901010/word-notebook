@@ -123,7 +123,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
 <div class="wrap">
   <header>
     <h1>单词记录本</h1>
-    <p class="sub">记单词 · 间隔复习 · v1.4.0 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
+    <p class="sub">记单词 · 间隔复习 · v1.4.1 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
   </header>
 
   <nav class="main-nav" id="mainNav">
@@ -248,10 +248,10 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
     <div class="cf-panel" id="cfPanel" hidden>
       <p class="hint" style="color:#555;font-size:13px;margin:0">Cloudflare Workers AI 免费额度：每天 10,000 Neurons（00:00 UTC 重置），超额直接报错、不会自动扣费，不用绑卡。Account ID 和 API Token 在 Cloudflare 后台 → AI → Workers AI → Use REST API 页面获取：点 Create a Workers AI API Token 创建 Token（只显示一次），同一页有 Account ID。</p>
       <label>Cloudflare Account ID
-        <input type="text" id="cfAccountId" placeholder="32 位十六进制字符串" autocomplete="off">
+        <input type="text" id="cfAccountId" name="cf-account-id" placeholder="32 位十六进制字符串" autocomplete="off" autocapitalize="off" spellcheck="false">
       </label>
       <label>API Token
-        <input type="password" id="cfToken" placeholder="创建时复制的 Token" autocomplete="off">
+        <input type="password" id="cfToken" name="cf-api-token" placeholder="创建时复制的 Token" autocomplete="new-password">
       </label>
       <label>模型
         <select id="cfModel">
