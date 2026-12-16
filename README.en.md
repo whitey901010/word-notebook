@@ -1,7 +1,7 @@
 # Word Notebook 单词记录本
 
 
-Current version: **v1.3.1** (2026-12-14)
+Current version: **v1.4.0** (2026-12-16)
 [中文说明](README.md) | English
 
 A self-hosted English vocabulary notebook for your NAS or home server:
@@ -85,10 +85,27 @@ Any OpenAI-compatible endpoint works; one-tap presets are included:
 | OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-2.5-flash` |
 | Ollama (local) | `http://host.docker.internal:11434/v1` | `llama3.1` |
+| Cloudflare Workers AI (free) | `https://api.cloudflare.com/client/v4/accounts/{Account ID}/ai/v1` | `@cf/zai-org/glm-4.7-flash` |
+
+**Cloudflare free preset**: tap "Cloudflare 免费" in settings, enter your
+Account ID and API token, pick a model, and the base URL / model / key are
+filled in for you. Workers AI includes 10,000 Neurons/day free (resets
+00:00 UTC); overage requests simply error — no auto-charge, no card needed.
+GLM-4.7-Flash covers roughly 310 stories/day on the free quota,
+Llama-3.3-70B about 56/day. Get the Account ID and token in the Cloudflare
+dashboard under AI → Workers AI → Use REST API (Create a Workers AI API
+Token; shown once; the same page shows your Account ID).
+
+After filling in, tap "测试连接" (Test connection): the server sends a
+minimal request directly to the endpoint and tells you clearly whether it
+succeeded, failed authentication (network fine, token/Account ID wrong), or
+could not reach the network at all. Unsaved form values can be tested too;
+nothing takes effect until you save, so your existing config is never
+overwritten by accident.
 
 Your API key is stored only in the server database and is never sent back
 to the page. Stories prefer your due / in-progress words. Generation costs
-are billed to your own API account.
+are billed to your own API account (free within the Cloudflare quota).
 
 ## Data & backup
 

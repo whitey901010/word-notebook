@@ -1,7 +1,7 @@
 # 单词记录本 Word Notebook
 
 
-当前版本：**v1.3.1**（2026-12-14）
+当前版本：**v1.4.0**（2026-12-16）
 中文说明 | [English](README.en.md)
 
 一个可以部署在自己 NAS / 服务器上的英语单词本：记单词、查词自动补中文多义项释义和例句、
@@ -61,9 +61,22 @@ docker compose up -d --build
 | OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-2.5-flash` |
 | Ollama（本地） | `http://host.docker.internal:11434/v1` | `llama3.1` |
+| Cloudflare Workers AI（免费） | `https://api.cloudflare.com/client/v4/accounts/{Account ID}/ai/v1` | `@cf/zai-org/glm-4.7-flash` |
+
+**Cloudflare 免费预设**：点设置里的「Cloudflare 免费」，填 Account ID 和 API Token、选模型，
+一键填入地址/模型/Key。Workers AI 免费额度每天 10,000 Neurons（00:00 UTC 重置），
+超额直接报错、不会自动扣费，不用绑卡；GLM-4.7-Flash 约够 310 篇短文/天，
+Llama-3.3-70B 约 56 篇/天。Account ID 和 Token 在 Cloudflare 后台 →
+AI → Workers AI → Use REST API 页面获取（Create a Workers AI API Token 创建，
+只显示一次；同一页有 Account ID）。
+
+填好后先点「测试连接」：由服务器直连接口发一个最小请求，明确告诉你是
+连接成功、鉴权失败（网络通但 Token/Account ID 不对），还是网络不通（NAS 直连不了外网）。
+没保存的填写内容也能测，保存后才生效，不会覆盖现有配置。
 
 API Key 只存在服务器数据库里，页面永不回显。配好后点「🤖 AI 智能短文」，
-会优先用你到期/学习中的生词生成短文。生成费用由你自己的 API 账号承担。
+会优先用你到期/学习中的生词生成短文。生成费用由你自己的 API 账号承担
+（Cloudflare 免费额度内不收费）。
 
 ## 数据与备份
 

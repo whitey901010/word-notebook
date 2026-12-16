@@ -298,8 +298,59 @@ def generate_story(settings, words, level):
         raise ValueError("AI 接口返回格式不对，请确认这是 OpenAI 兼容接口（/chat/completions）")
 
 
+def test_ai_connection(settings):
+    """向当前 AI 设置发一个最小请求，区分：成功 / 鉴权失败 / 网络不通 / 其他 HTTP 错误。
+    返回结构化 dict 给前端展示；永不回传 Key。"""
+    base = settings["ai_base_url"].strip().rstrip("/")
+    model = settings["ai_model"].strip()
+    if not base or not model:
+        return {"ok": False, "kind": "config",
+                "message": "还没填 API 地址或模型名，先填好再测。"}
+    if not re.match(r"^https?://", base):
+        return {"ok": False, "kind": "config",
+                "message": "API 地址要以 http:// 或 https:// 开头。"}
+    url = base if base.endswith("/chat/completions") else base + "/chat/completions"
+    payload = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": "Reply with OK"}],
+        "max_tokens": 16,
+    }).encode("utf-8")
+    headers = {"Content-Type": "application/json", "User-Agent": "WordNotebook/2.0"}
+    if settings["ai_api_key"]:
+        headers["Authorization"] = "Bearer " + settings["ai_api_key"]
+    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    started = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            status = resp.status
+            body = resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:300]
+        if e.code in (401, 403):
+            return {"ok": False, "kind": "auth", "status": e.code,
+                    "message": f"网络是通的，但鉴权失败（HTTP {e.code}）：多半是 API Token 不对、"
+                               f"权限不够、Account ID 填错，或该模型需要付费计划。接口返回：{detail}"}
+        return {"ok": False, "kind": "http", "status": e.code,
+                "message": f"网络是通的，接口返回 HTTP {e.code}"
+                           f"（如模型名不对/已停用、免费额度用完）：{detail}"}
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+        reason = getattr(e, "reason", e)
+        return {"ok": False, "kind": "network",
+                "message": f"网络不通：服务器连不上这个地址（{reason}）。"
+                           "如果 NAS 不能直连外网，需要给 NAS 配代理，或换能直连的接口。"}
+    latency_ms = int((time.time() - started) * 1000)
+    try:
+        data = json.loads(body)
+        data["choices"][0]["message"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return {"ok": False, "kind": "http", "status": status,
+                "message": "网络是通的，但返回的不是 OpenAI 兼容格式，请确认 API 地址填对了。"}
+    return {"ok": True, "kind": "ok", "status": status, "latency_ms": latency_ms,
+            "message": f"连接成功 ✓ 模型 {model} 有响应（{latency_ms} ms）。"}
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WordNotebook/1.3.1"
+    server_version = "WordNotebook/1.4.0"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
@@ -546,6 +597,20 @@ class Handler(BaseHTTPRequestHandler):
                 "words": [{"word": w["word"], "meaning": w["meaning"]} for w in words],
                 "model": settings["ai_model"],
             })
+
+        if parsed.path == "/api/settings/ai/test":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                saved = ai_settings(conn, user["id"])
+            # 优先测表单里当前填的内容（没保存也能测）；Key 留空时用已保存的 Key
+            settings = {
+                "ai_base_url": str(data.get("ai_base_url") or "").strip() or saved["ai_base_url"],
+                "ai_model": str(data.get("ai_model") or "").strip() or saved["ai_model"],
+                "ai_api_key": str(data.get("ai_api_key") or "").strip() or saved["ai_api_key"],
+            }
+            return self.send_json(200, test_ai_connection(settings))
 
         if parsed.path == "/api/settings/token":
             with LOCK, connect() as conn:

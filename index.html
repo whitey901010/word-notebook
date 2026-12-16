@@ -99,6 +99,8 @@ label input{margin-top:4px}
 input[type=password],input[type=url]{width:100%;padding:9px 10px;font-size:15px;border:1px solid #ccc;border-radius:8px}
 .preset-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .preset-row button{border:1px solid #cfe0d6;background:#f0f7f2;border-radius:14px;padding:5px 11px;font-size:13px;cursor:pointer}
+select{width:100%;padding:9px 10px;font-size:15px;border:1px solid #ccc;border-radius:8px;background:#fff;margin-top:4px}
+.cf-panel{margin:8px 0;background:#f0f7f2;border:1px solid #cfe0d6;border-radius:10px;padding:12px 14px}
 .ai-story{font-size:17px;line-height:1.9}
 .ai-story strong{background:#fff0b3;color:#7a5b00;border-radius:4px;padding:0 3px}
 .game-modes button.wide{grid-column:1/-1}
@@ -121,7 +123,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
 <div class="wrap">
   <header>
     <h1>单词记录本</h1>
-    <p class="sub">记单词 · 间隔复习 · v1.3.1 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
+    <p class="sub">记单词 · 间隔复习 · v1.4.0 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
   </header>
 
   <nav class="main-nav" id="mainNav">
@@ -241,6 +243,26 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
       <button type="button" data-preset="openrouter">OpenRouter</button>
       <button type="button" data-preset="gemini">Gemini</button>
       <button type="button" data-preset="ollama">Ollama 本地</button>
+      <button type="button" id="cfPresetBtn">Cloudflare 免费</button>
+    </div>
+    <div class="cf-panel" id="cfPanel" hidden>
+      <p class="hint" style="color:#555;font-size:13px;margin:0">Cloudflare Workers AI 免费额度：每天 10,000 Neurons（00:00 UTC 重置），超额直接报错、不会自动扣费，不用绑卡。Account ID 和 API Token 在 Cloudflare 后台 → AI → Workers AI → Use REST API 页面获取：点 Create a Workers AI API Token 创建 Token（只显示一次），同一页有 Account ID。</p>
+      <label>Cloudflare Account ID
+        <input type="text" id="cfAccountId" placeholder="32 位十六进制字符串" autocomplete="off">
+      </label>
+      <label>API Token
+        <input type="password" id="cfToken" placeholder="创建时复制的 Token" autocomplete="off">
+      </label>
+      <label>模型
+        <select id="cfModel">
+          <option value="@cf/zai-org/glm-4.7-flash" selected>GLM-4.7-Flash（推荐，免费额度约 310 篇短文/天）</option>
+          <option value="@cf/meta/llama-3.3-70b-instruct-fp8-fast">Llama-3.3-70B（英文更好，约 56 篇/天）</option>
+        </select>
+      </label>
+      <div style="margin-top:10px">
+        <button class="btn secondary" type="button" id="cfFillBtn">填入下面的设置</button>
+      </div>
+      <p class="hint" style="color:#888;font-size:13px;margin:8px 0 0">填入后先点「测试连接」验证 NAS 能不能直连，再点「保存设置」生效；不保存不会覆盖现有配置。</p>
     </div>
     <label>API 地址
       <input type="url" id="aiBaseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off">
@@ -253,6 +275,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
     </label>
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" type="button" id="aiSaveBtn">保存设置</button>
+      <button class="btn secondary" type="button" id="aiTestBtn">测试连接</button>
       <button class="btn secondary" type="button" id="aiClearKeyBtn">清除已存 Key</button>
     </div>
     <p id="aiMsg" class="msg"></p>
@@ -530,11 +553,13 @@ function setAuthMode(mode) {
   $('authPassword').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
   $('authMsg').textContent = '';
 }
+var savedAi = { base: '', model: '' };
 async function loadAiSettings() {
   try {
     var s = await apiCall('/api/settings/ai');
     $('aiBaseUrl').value = s.ai_base_url || '';
     $('aiModel').value = s.ai_model || '';
+    savedAi = { base: s.ai_base_url || '', model: s.ai_model || '' };
     $('aiApiKey').value = '';
     $('aiApiKey').placeholder = s.has_api_key ? '已保存，留空表示不改' : 'sk-...';
   } catch (e) { /* 设置读取失败不影响记词 */ }
@@ -1656,17 +1681,75 @@ var AI_PRESETS = {
   gemini: ['https://generativelanguage.googleapis.com/v1beta/openai/', 'gemini-2.5-flash'],
   ollama: ['http://host.docker.internal:11434/v1', 'llama3.1']
 };
+function setAiMsg(text, color) {
+  var m = $('aiMsg');
+  m.textContent = text;
+  m.style.color = color || '';
+}
 document.querySelectorAll('[data-preset]').forEach(function (btn) {
   btn.addEventListener('click', function () {
     var p = AI_PRESETS[btn.dataset.preset];
     if (!p) return;
     $('aiBaseUrl').value = p[0];
     $('aiModel').value = p[1];
-    $('aiMsg').textContent = '已填入示例地址和模型，模型名可按你的账号改，再填 Key 保存。';
+    setAiMsg('已填入示例地址和模型，模型名可按你的账号改，再填 Key 保存。');
   });
 });
+$('cfPresetBtn').addEventListener('click', function () {
+  var panel = $('cfPanel');
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) setAiMsg('填好 Account ID 和 API Token，选模型后点「填入下面的设置」。');
+});
+$('cfFillBtn').addEventListener('click', function () {
+  var accountId = $('cfAccountId').value.trim();
+  var token = $('cfToken').value.trim();
+  if (!accountId) {
+    setAiMsg('先填 Cloudflare Account ID（后台 AI → Workers AI → Use REST API 页面有）。', '#c0392b');
+    return;
+  }
+  $('aiBaseUrl').value = 'https://api.cloudflare.com/client/v4/accounts/' + accountId + '/ai/v1';
+  $('aiModel').value = $('cfModel').value;
+  var note = '';
+  if (token) {
+    $('aiApiKey').value = token;
+  } else {
+    note = 'API Token 没填，Key 一栏保持原样（保存时会沿用已存的 Key）；要用 Cloudflare 请把 Token 填上。';
+  }
+  if (!/^[0-9a-fA-F]{32}$/.test(accountId)) {
+    note += '提醒：Account ID 一般是 32 位十六进制，你填的不太像，确认没复制错。';
+  }
+  setAiMsg('已填入 Cloudflare 设置。' + note + '先点「测试连接」验证 NAS 能直连，再点「保存设置」生效；不保存不会覆盖现有配置。');
+});
+$('aiTestBtn').addEventListener('click', async function () {
+  var btn = $('aiTestBtn');
+  btn.disabled = true;
+  setAiMsg('测试中…服务器正在直连接口，最多等 15 秒。');
+  try {
+    var r = await apiCall('/api/settings/ai/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ai_base_url: $('aiBaseUrl').value.trim(),
+        ai_model: $('aiModel').value.trim(),
+        ai_api_key: $('aiApiKey').value.trim()
+      })
+    });
+    var color = r.kind === 'ok' ? '#2e7d5b'
+      : r.kind === 'network' ? '#c0392b' : '#8a6d1b';
+    var text = r.message;
+    if ($('aiBaseUrl').value.trim() !== savedAi.base ||
+        $('aiModel').value.trim() !== savedAi.model) {
+      text += '（测的是上面当前填的内容，还没保存；点「保存设置」后生效。）';
+    }
+    setAiMsg(text, color);
+  } catch (err) {
+    setAiMsg('测试失败：' + err.message, '#c0392b');
+  } finally {
+    btn.disabled = false;
+  }
+});
 $('aiSaveBtn').addEventListener('click', async function () {
-  $('aiMsg').textContent = '保存中…';
+  setAiMsg('保存中…');
   try {
     var r = await apiCall('/api/settings/ai', {
       method: 'PUT',
@@ -1677,11 +1760,12 @@ $('aiSaveBtn').addEventListener('click', async function () {
         ai_api_key: $('aiApiKey').value.trim()
       })
     });
+    savedAi = { base: $('aiBaseUrl').value.trim(), model: $('aiModel').value.trim() };
     $('aiApiKey').value = '';
     $('aiApiKey').placeholder = r.has_api_key ? '已保存，留空表示不改' : 'sk-...';
-    $('aiMsg').textContent = '设置已保存 ✓ 点上方「AI 智能短文」试试。';
+    setAiMsg('设置已保存 ✓ 点上方「AI 智能短文」试试。', '#2e7d5b');
   } catch (err) {
-    $('aiMsg').textContent = '保存失败：' + err.message;
+    setAiMsg('保存失败：' + err.message, '#c0392b');
   }
 });
 $('aiClearKeyBtn').addEventListener('click', async function () {
@@ -1697,9 +1781,9 @@ $('aiClearKeyBtn').addEventListener('click', async function () {
     });
     $('aiApiKey').value = '';
     $('aiApiKey').placeholder = 'sk-...';
-    $('aiMsg').textContent = '已清除保存的 Key。';
+    setAiMsg('已清除保存的 Key。');
   } catch (err) {
-    $('aiMsg').textContent = '清除失败：' + err.message;
+    setAiMsg('清除失败：' + err.message, '#c0392b');
   }
 });
 $('regOpenToggle').addEventListener('change', async function (e) {
@@ -1710,9 +1794,9 @@ $('regOpenToggle').addEventListener('change', async function (e) {
       body: JSON.stringify({ registration_open: e.target.checked })
     });
     if (authState) authState.registration_open = e.target.checked;
-    $('aiMsg').textContent = e.target.checked ? '已允许新用户注册。' : '已关闭注册，新用户不能再注册。';
+    setAiMsg(e.target.checked ? '已允许新用户注册。' : '已关闭注册，新用户不能再注册。');
   } catch (err) {
-    $('aiMsg').textContent = '设置失败：' + err.message;
+    setAiMsg('设置失败：' + err.message, '#c0392b');
     e.target.checked = !e.target.checked;
   }
 });
