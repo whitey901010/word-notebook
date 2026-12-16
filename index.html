@@ -9,6 +9,7 @@
 [hidden]{display:none!important}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#f5f5f2;color:#222;line-height:1.6}
 .wrap{max-width:720px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 header h1{margin:8px 0 0;font-size:26px}
 .sub{color:#666;margin:4px 0 16px}
 .sub .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#e8f0e9;color:#2e7d5b;margin-left:6px}
@@ -34,10 +35,6 @@ label input{margin-top:4px}
 .filters button{border:1px solid #ccc;background:#fff;border-radius:16px;padding:5px 12px;font-size:14px;cursor:pointer}
 .filters button.active{background:#2e7d5b;color:#fff;border-color:#2e7d5b}
 .counts{font-size:13px;color:#666}
-.export{position:relative;margin-left:auto}
-.export-menu{position:absolute;right:0;top:110%;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.12);z-index:10;min-width:190px}
-.export-menu button{display:block;width:100%;text-align:left;background:none;border:none;padding:10px 14px;font-size:14px;cursor:pointer;white-space:nowrap}
-.export-menu button:hover{background:#f5f5f2}
 .word-card{background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:14px 16px;margin-bottom:12px}
 .word-card.mastered{border-left:4px solid #2e7d5b}
 .word-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -89,7 +86,7 @@ label input{margin-top:4px}
 .story-meaning{margin-top:12px;background:#f0f7f2;border-radius:10px;padding:12px 14px;min-height:24px}
 .game-end{text-align:center;padding:12px 0}
 .game-end .big{font-size:24px;font-weight:700}
-.user-bar{float:right;font-size:14px;color:#444}
+.user-bar{font-size:14px;color:#444;white-space:nowrap;margin-top:16px}
 .user-bar button{border:1px solid #ddd;background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer;margin-left:6px}
 .auth-card{max-width:420px;width:100%;background:#fff;border-radius:16px;padding:26px 24px}
 .auth-card h2{margin:0 0 6px;font-size:22px}
@@ -130,8 +127,11 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
 <body>
 <div class="wrap">
   <header>
-    <h1>单词记录本</h1>
-    <p class="sub">记单词 · 间隔复习 · v1.5.0 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
+    <div class="head-main">
+      <h1>单词记录本</h1>
+      <p class="sub">记单词 · v1.5.1 <span id="storeBadge" class="badge local">本地保存</span></p>
+    </div>
+    <span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span>
   </header>
 
   <nav class="main-nav" id="mainNav">
@@ -183,19 +183,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
     <span class="counts" id="counts"></span>
     <button class="btn secondary" id="backfillBtn" type="button" hidden>补例句</button>
     <button class="btn secondary" id="enrichBtn" type="button" hidden>丰富释义</button>
-    <div class="export">
-      <button class="btn secondary" id="exportBtn" type="button">导入/导出 ▾</button>
-      <div id="exportMenu" class="export-menu" hidden>
-        <button type="button" id="exportMd">导出 Markdown</button>
-        <button type="button" id="importMdBtn">导入 Markdown</button>
-        <button type="button" id="exportJson">完整备份 JSON 导出</button>
-        <button type="button" id="importJsonBtn">导入完整备份 JSON</button>
-        <button type="button" id="exportAnki">导出到 Anki</button>
-      </div>
-    </div>
   </section>
-  <input type="file" id="importFile" accept=".json,application/json" hidden>
-  <input type="file" id="importMdFile" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
 
   <main id="wordList"></main>
   <p id="emptyMsg" class="empty" hidden>还没有单词，去「记单词」页添加一个吧。</p>
@@ -204,10 +192,10 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
   <div class="page" id="page-reading" hidden>
   <section class="card">
     <h2>📖 阅读抓词</h2>
-    <p class="hint" style="color:#888;font-size:13px;margin:0 0 10px">把英文短文粘贴进来，点任意生词就能看释义、一键加入单词本（例句会自动带上原文那一句）。已经在库里的词会标绿。也可以粘贴文章链接，自动抓取正文。</p>
+    <p class="hint" style="color:#888;font-size:13px;margin:0 0 10px">把英文短文粘贴进来，点任意生词就能看释义、一键加入单词本（例句会自动带上原文那一句）。已经在库里的词会标绿。也可以粘贴文章链接，自动获取正文。</p>
     <div class="row" style="margin-bottom:10px">
-      <input type="url" id="fetchUrlInput" placeholder="粘贴文章链接，自动抓取正文" autocomplete="off">
-      <button class="btn secondary" type="button" id="fetchUrlBtn">抓取</button>
+      <input type="url" id="fetchUrlInput" placeholder="粘贴文章链接，自动获取正文" autocomplete="off">
+      <button class="btn secondary" type="button" id="fetchUrlBtn">直达</button>
     </div>
     <textarea id="readingInput" rows="6" placeholder="Paste an English passage here…"></textarea>
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
@@ -305,6 +293,19 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
       <button class="btn secondary" type="button" id="tokenRevokeBtn">撤销令牌</button>
     </div>
     <p id="tokenMsg" class="msg" style="word-break:break-all"></p>
+  </section>
+  <section class="card" id="importExportCard">
+    <h2>📦 导入 / 导出</h2>
+    <p class="hint" style="color:#888;font-size:13px;margin:0">Markdown 适合查看和编辑；完整备份 JSON 含复习进度，换设备恢复用它；Anki 导出可导入 Anki 复习。导入时已有的词自动跳过，不会覆盖。</p>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn secondary" type="button" id="exportMd">导出 Markdown</button>
+      <button class="btn secondary" type="button" id="importMdBtn">导入 Markdown</button>
+      <button class="btn secondary" type="button" id="exportJson">完整备份 JSON 导出</button>
+      <button class="btn secondary" type="button" id="importJsonBtn">导入完整备份 JSON</button>
+      <button class="btn secondary" type="button" id="exportAnki">导出到 Anki</button>
+    </div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <input type="file" id="importMdFile" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
   </section>
   <section class="card" id="dedupeCard">
     <h2>🧹 清理重复单词</h2>
@@ -620,11 +621,11 @@ function updateFetchUrlState() {
   if (apiMode) {
     input.disabled = false;
     btn.disabled = false;
-    input.placeholder = '粘贴文章链接，自动抓取正文';
+    input.placeholder = '粘贴文章链接，自动获取正文';
   } else {
     input.disabled = true;
     btn.disabled = true;
-    input.placeholder = '链接抓取正文是 NAS 版功能，单机版请手动粘贴';
+    input.placeholder = '链接获取正文是 NAS 版功能，单机版请手动粘贴';
   }
 }
 async function createWord(data) {
@@ -1694,8 +1695,8 @@ async function fetchUrlToReading() {
   }
   var btn = $('fetchUrlBtn');
   btn.disabled = true;
-  btn.textContent = '抓取中…';
-  $('readingMsg').textContent = '正在抓取正文，最多等 15 秒…';
+  btn.textContent = '获取中…';
+  $('readingMsg').textContent = '正在获取正文，最多等 15 秒…';
   try {
     var r = await apiCall('/api/fetch-url', {
       method: 'POST',
@@ -1703,14 +1704,14 @@ async function fetchUrlToReading() {
       body: JSON.stringify({ url: url })
     });
     $('readingInput').value = (r.title ? r.title + '\n\n' : '') + r.text;
-    $('readingMsg').textContent = '已抓取' + (r.title ? '「' + r.title + '」' : '正文') +
+    $('readingMsg').textContent = '已获取' + (r.title ? '「' + r.title + '」' : '正文') +
       '，共 ' + r.text.length + ' 字' + (r.truncated ? '（内容过长，已截断）' : '') +
       '，检查无误后点「开始阅读」抓词。';
   } catch (e) {
     $('readingMsg').textContent = e.message + '。也可以手动复制正文粘贴到下面框里。';
   } finally {
     btn.disabled = false;
-    btn.textContent = '抓取';
+    btn.textContent = '直达';
   }
 }
 $('fetchUrlBtn').addEventListener('click', fetchUrlToReading);
@@ -1772,15 +1773,8 @@ document.querySelectorAll('.filters button').forEach(function (btn) {
     renderList();
   });
 });
-$('exportBtn').addEventListener('click', function (e) {
-  e.stopPropagation();
-  $('exportMenu').hidden = !$('exportMenu').hidden;
-});
-document.addEventListener('click', function (e) {
-  if (!$('exportMenu').hidden && !e.target.closest('.export')) $('exportMenu').hidden = true;
-});
-$('exportMd').addEventListener('click', function () { $('exportMenu').hidden = true; exportMarkdown(); });
-$('importMdBtn').addEventListener('click', function () { $('exportMenu').hidden = true; $('importMdFile').click(); });
+$('exportMd').addEventListener('click', function () { exportMarkdown(); });
+$('importMdBtn').addEventListener('click', function () { $('importMdFile').click(); });
 $('importMdFile').addEventListener('change', async function (e) {
   var f = e.target.files[0];
   e.target.value = '';
@@ -1788,9 +1782,9 @@ $('importMdFile').addEventListener('change', async function (e) {
   try { await importMarkdownFile(f); }
   catch (err) { alert('导入失败：' + err.message); }
 });
-$('exportAnki').addEventListener('click', function () { $('exportMenu').hidden = true; exportAnki(); });
-$('exportJson').addEventListener('click', function () { $('exportMenu').hidden = true; exportJson(); });
-$('importJsonBtn').addEventListener('click', function () { $('exportMenu').hidden = true; $('importFile').click(); });
+$('exportAnki').addEventListener('click', function () { exportAnki(); });
+$('exportJson').addEventListener('click', function () { exportJson(); });
+$('importJsonBtn').addEventListener('click', function () { $('importFile').click(); });
 $('importFile').addEventListener('change', async function (e) {
   var f = e.target.files[0];
   e.target.value = '';
