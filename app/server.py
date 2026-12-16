@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -167,6 +168,22 @@ def init_db():
                 (admin_name, hash_password(admin_pass), now_iso()))
             conn.execute("UPDATE words SET user_id = ? WHERE user_id IS NULL", (cur.lastrowid,))
             print(f"已按环境变量创建管理员账号：{admin_name}", flush=True)
+        # 防重复唯一索引：同一用户同一单词（trim + 不分大小写）只能有一条。
+        # 存量数据里若已有重复（或旧版未归属数据里有重复），先不建索引，
+        # 保证启动不受影响；用户在设置页「清理重复单词」后，下次重启自动建上。
+        dup = conn.execute(
+            "SELECT 1 FROM words WHERE user_id IS NOT NULL"
+            " GROUP BY user_id, lower(trim(word)) HAVING COUNT(*) > 1 LIMIT 1").fetchone()
+        legacy_dup = conn.execute(
+            "SELECT 1 FROM words WHERE user_id IS NULL"
+            " GROUP BY lower(trim(word)) HAVING COUNT(*) > 1 LIMIT 1").fetchone()
+        if not dup and not legacy_dup:
+            try:
+                conn.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS words_user_word_uniq"
+                    " ON words (user_id, lower(trim(word)))")
+            except sqlite3.Error as e:
+                print(f"防重复索引创建跳过：{e}", flush=True)
         conn.commit()
 
 
@@ -238,6 +255,211 @@ def insert_word(conn, user_id, data):
          fields["ease"], fields["repetitions"], fields["due_at"], created, ts))
     row = conn.execute("SELECT * FROM words WHERE id = ?", (cur.lastrowid,)).fetchone()
     return row_to_word(row)
+
+
+def find_existing_word(conn, user_id, word, exclude_id=None):
+    """同一用户下 trim + 不分大小写匹配已有单词，返回行或 None。"""
+    sql = ("SELECT * FROM words WHERE user_id = ? AND lower(trim(word)) = lower(?)")
+    params = [user_id, str(word or "").strip()]
+    if exclude_id is not None:
+        sql += " AND id != ?"
+        params.append(exclude_id)
+    return conn.execute(sql, params).fetchone()
+
+
+def dedupe_words(conn, user_id):
+    """合并当前用户的重复单词：每组保留复习进度最高的一条
+    （repetitions 优先，其次 interval_days，再其次最早创建），
+    空字段用其他条目补齐，任一条已掌握则合并后为已掌握。
+    返回 (合并组数, 删除条数)。"""
+    rows = conn.execute(
+        "SELECT * FROM words WHERE user_id = ? ORDER BY id", (user_id,)).fetchall()
+    groups = {}
+    for r in rows:
+        groups.setdefault(r["word"].strip().lower(), []).append(r)
+    merged_groups = 0
+    removed = 0
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        ranked = sorted(group, key=lambda r: (
+            -(r["repetitions"] or 0), -(r["interval_days"] or 0),
+            r["created_at"] or "", r["id"]))
+        keeper = ranked[0]
+        fill = {}
+        for field in ("meaning", "example", "phonetic", "tag"):
+            value = (keeper[field] or "").strip()
+            if not value:
+                for other in ranked[1:]:
+                    if (other[field] or "").strip():
+                        value = other[field]
+                        break
+            fill[field] = value
+        mastered = 1 if any(r["mastered"] for r in group) else 0
+        conn.execute(
+            "UPDATE words SET meaning = ?, example = ?, phonetic = ?, tag = ?,"
+            " mastered = ?, updated_at = ? WHERE id = ?",
+            (fill["meaning"], fill["example"], fill["phonetic"], fill["tag"],
+             mastered, now_iso(), keeper["id"]))
+        for other in ranked[1:]:
+            conn.execute("DELETE FROM words WHERE id = ?", (other["id"],))
+            removed += 1
+        merged_groups += 1
+    return merged_groups, removed
+
+
+# ---------- 链接抓词：抓取网页并提取正文 ----------
+FETCH_MAX_BYTES = 2 * 1024 * 1024
+FETCH_MAX_CHARS = 30000
+_SKIP_TAGS = {"script", "style", "nav", "header", "footer", "aside", "noscript",
+              "svg", "form", "button", "select", "textarea", "iframe", "object"}
+
+
+class _ArticleExtractor(HTMLParser):
+    """提取页面标题与正文段落：跳过导航/页眉/页脚/脚本等，
+    优先 article/main 内的 p/li/blockquote，没有时用全页段落，
+    再没有就退化为可见文本。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.title_parts = []
+        self.in_title = False
+        self.skip_depth = 0
+        self.article_depth = 0
+        self.para_tag = None        # 当前段落标签
+        self.para_in_article = False
+        self.para_parts = []
+        self.article_paras = []
+        self.all_paras = []
+        self.text_chunks = []       # 退化方案：全部可见文本
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "title":
+            self.in_title = True
+        elif tag in _SKIP_TAGS:
+            self.skip_depth += 1
+        elif tag in ("article", "main"):
+            self.article_depth += 1
+        elif tag in ("p", "li", "blockquote") and not self.skip_depth:
+            if self.para_tag is None:
+                self.para_tag = tag
+                self.para_in_article = self.article_depth > 0
+                self.para_parts = []
+        elif tag == "br" and self.para_tag is not None:
+            self.para_parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self.in_title = False
+        elif tag in _SKIP_TAGS:
+            self.skip_depth = max(0, self.skip_depth - 1)
+        elif tag in ("article", "main"):
+            self.article_depth = max(0, self.article_depth - 1)
+        elif tag == self.para_tag:
+            text = " ".join("".join(self.para_parts).split())
+            if len(text) >= 2:
+                self.all_paras.append(text)
+                if self.para_in_article:
+                    self.article_paras.append(text)
+            self.para_tag = None
+            self.para_parts = []
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title_parts.append(data)
+            return
+        if self.skip_depth:
+            return
+        if self.para_tag is not None:
+            self.para_parts.append(data)
+        chunk = " ".join(data.split())
+        if chunk:
+            self.text_chunks.append(chunk)
+
+    def result(self):
+        title = " ".join("".join(self.title_parts).split())
+        paras = self.article_paras
+        if sum(len(p) for p in paras) < 200:
+            paras = self.all_paras
+        if sum(len(p) for p in paras) < 200 and self.text_chunks:
+            paras = self.text_chunks
+        deduped = []
+        for p in paras:
+            if not deduped or deduped[-1] != p:
+                deduped.append(p)
+        return title, deduped
+
+
+def _decode_page(raw, content_type):
+    charset = ""
+    m = re.search(r"charset=([\w\-]+)", content_type or "", re.I)
+    if m:
+        charset = m.group(1)
+    if not charset:
+        head = raw[:4096].decode("ascii", "ignore")
+        m = re.search(r"<meta[^>]+charset=[\"']?([\w\-]+)", head, re.I)
+        if m:
+            charset = m.group(1)
+    for enc in [charset, "utf-8", "gb18030"]:
+        if not enc:
+            continue
+        try:
+            return raw.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return raw.decode("utf-8", "replace")
+
+
+def fetch_url_text(url, timeout=15):
+    """抓取链接并提取正文，返回 {title, text, truncated}；失败抛 ValueError（中文原因）。"""
+    url = str(url or "").strip()
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("链接格式不对，要以 http:// 或 https:// 开头")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+                      " (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8",
+        "Accept-Language": "en,zh-CN;q=0.8",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            content_type = resp.headers.get("Content-Type") or ""
+            raw = resp.read(FETCH_MAX_BYTES + 1)[:FETCH_MAX_BYTES]
+    except urllib.error.HTTPError as e:
+        raise ValueError(f"抓取失败：对方服务器返回 HTTP {e.code}"
+                         "（页面不存在、需要登录或拒绝访问）")
+    except (TimeoutError, ConnectionError) as e:
+        raise ValueError(f"抓取超时或连接中断（{e}），对方站点太慢或连不上")
+    except urllib.error.URLError as e:
+        reason = getattr(e, "reason", e)
+        if isinstance(reason, TimeoutError) or "timed out" in str(reason).lower():
+            raise ValueError("抓取超时（15 秒），对方站点太慢或连不上")
+        raise ValueError(f"连不上这个链接：{reason}")
+    except (ValueError, OSError) as e:
+        raise ValueError(f"抓取失败：{e}")
+    ctype = content_type.split(";")[0].strip().lower()
+    if ctype and ctype not in ("text/html", "application/xhtml+xml", "text/plain"):
+        raise ValueError(f"这个链接不是网页内容（{ctype}），没法提取正文")
+    text = _decode_page(raw, content_type)
+    if ctype == "text/plain":
+        title, paras = "", [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    else:
+        parser = _ArticleExtractor()
+        try:
+            parser.feed(text)
+            parser.close()
+        except Exception:
+            pass
+        title, paras = parser.result()
+    body = "\n\n".join(paras).strip()
+    if not body:
+        raise ValueError("没能从这个页面提取到正文，可能需要登录或内容由脚本加载，"
+                         "可以手动复制粘贴")
+    truncated = len(body) > FETCH_MAX_CHARS
+    if truncated:
+        body = body[:FETCH_MAX_CHARS].rstrip()
+    return {"title": title, "text": body, "truncated": truncated}
 
 
 def ai_settings(conn, user_id):
@@ -350,7 +572,7 @@ def test_ai_connection(settings):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WordNotebook/1.4.1"
+    server_version = "WordNotebook/1.5.0"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
@@ -634,9 +856,7 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.require_user(conn)
                 if user is None:
                     return
-                existing = conn.execute(
-                    "SELECT * FROM words WHERE user_id = ? AND lower(word) = lower(?)",
-                    (user["id"], word)).fetchone()
+                existing = find_existing_word(conn, user["id"], word)
                 if existing:
                     return self.send_json(200, {"exists": True, "word": row_to_word(existing)})
                 hit = dict_lookup(word) or {}
@@ -654,15 +874,44 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"exists": False, "word": saved,
                                         "dict_found": bool(hit)})
         if parsed.path == "/api/words":
-            if not str(data.get("word") or "").strip():
+            word_text = str(data.get("word") or "").strip()
+            if not word_text:
                 return self.send_json(400, {"error": "word 必填"})
             with LOCK, connect() as conn:
                 user = self.require_user(conn)
                 if user is None:
                     return
+                existing = find_existing_word(conn, user["id"], word_text)
+                if existing:
+                    return self.send_json(409, {
+                        "error": f"「{existing['word']}」已经在单词本里了",
+                        "duplicate": True,
+                        "existing": row_to_word(existing),
+                    })
                 word = insert_word(conn, user["id"], data)
                 conn.commit()
             return self.send_json(201, word)
+
+        if parsed.path == "/api/words/dedupe":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+                merged_groups, removed = dedupe_words(conn, user["id"])
+                conn.commit()
+            return self.send_json(200, {"merged_groups": merged_groups,
+                                        "removed": removed})
+
+        if parsed.path == "/api/fetch-url":
+            with LOCK, connect() as conn:
+                user = self.require_user(conn)
+                if user is None:
+                    return
+            try:
+                result = fetch_url_text(data.get("url"))
+            except ValueError as e:
+                return self.send_json(400, {"error": str(e)})
+            return self.send_json(200, result)
 
         if parsed.path == "/api/import":
             items = data.get("words")
@@ -760,6 +1009,16 @@ class Handler(BaseHTTPRequestHandler):
             user = self.require_user(conn)
             if user is None:
                 return
+            if "word" in fields:
+                # 改名也不能改成已有的词（排除自己）
+                existing = find_existing_word(conn, user["id"], fields["word"],
+                                              exclude_id=word_id)
+                if existing:
+                    return self.send_json(409, {
+                        "error": f"「{existing['word']}」已经在单词本里了",
+                        "duplicate": True,
+                        "existing": row_to_word(existing),
+                    })
             cur = conn.execute(
                 f"UPDATE words SET {sets}, updated_at = ? WHERE id = ? AND user_id = ?",
                 (*fields.values(), now_iso(), word_id, user["id"]))

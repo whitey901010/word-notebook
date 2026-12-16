@@ -1,7 +1,7 @@
 # Word Notebook 单词记录本
 
 
-Current version: **v1.4.1** (2026-12-16)
+Current version: **v1.5.0** (2026-12-16)
 [中文说明](README.md) | English
 
 A self-hosted English vocabulary notebook for your NAS or home server:
@@ -35,7 +35,8 @@ deployment below.
   source (e.g. *coward*) get one with Chinese translation from Tatoeba.
 - **📖 Reading capture**: paste an English passage, tap any word to see its
   meaning and save it with the original sentence as the example. Words
-  already in your notebook are highlighted green.
+  already in your notebook are highlighted green. On the server version you
+  can also paste an article URL and have the main text fetched automatically.
 - **🧩 Browser extension**: in `extension/` (Firefox/Chrome). Select a word
   on any web page, right-click to save it (token generated in Settings).
   See extension/README.md.
@@ -48,8 +49,12 @@ deployment below.
 - **🤖 AI short stories**: each user configures their own AI endpoint
   (OpenAI-compatible). One tap generates an A2-level story woven from your
   own vocabulary, with a Chinese summary and comprehension questions.
-- **Backup & migration**: full JSON export/import (keeps review progress),
-  plain-text backup, Anki export. Existing words can be enriched in bulk
+- **Duplicate protection**: adding a word you already have is blocked with a
+  clear message (case-insensitive); Settings has a one-tap cleanup that merges
+  existing duplicates, keeping the copy with the most review progress.
+- **Backup & migration**: Markdown export/import (human-readable, one heading
+  per word), full JSON export/import (keeps review progress), Anki export.
+  Imports skip words you already have. Existing words can be enriched in bulk
   ("补例句" backfill examples, "丰富释义" expand meanings).
 - **Pronunciation**: your device's built-in TTS.
 

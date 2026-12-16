@@ -35,8 +35,8 @@ label input{margin-top:4px}
 .filters button.active{background:#2e7d5b;color:#fff;border-color:#2e7d5b}
 .counts{font-size:13px;color:#666}
 .export{position:relative;margin-left:auto}
-.export-menu{position:absolute;right:0;top:110%;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.12);z-index:10;min-width:150px}
-.export-menu button{display:block;width:100%;text-align:left;background:none;border:none;padding:10px 14px;font-size:14px;cursor:pointer}
+.export-menu{position:absolute;right:0;top:110%;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.12);z-index:10;min-width:190px}
+.export-menu button{display:block;width:100%;text-align:left;background:none;border:none;padding:10px 14px;font-size:14px;cursor:pointer;white-space:nowrap}
 .export-menu button:hover{background:#f5f5f2}
 .word-card{background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:14px 16px;margin-bottom:12px}
 .word-card.mastered{border-left:4px solid #2e7d5b}
@@ -104,11 +104,19 @@ select{width:100%;padding:9px 10px;font-size:15px;border:1px solid #ccc;border-r
 .ai-story{font-size:17px;line-height:1.9}
 .ai-story strong{background:#fff0b3;color:#7a5b00;border-radius:4px;padding:0 3px}
 .game-modes button.wide{grid-column:1/-1}
-.main-nav{display:flex;gap:6px;margin:0 0 16px;background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:6px;position:sticky;top:8px;z-index:20}
-.main-nav button{flex:1;border:none;background:none;border-radius:8px;padding:10px 4px;font-size:15px;cursor:pointer;color:#444}
+.main-nav{display:flex;gap:4px;margin:0 0 16px;background:#fff;border:1px solid #e3e1dc;border-radius:12px;padding:6px;position:sticky;top:8px;z-index:20}
+.main-nav button{flex:1 1 0;min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:none;background:none;border-radius:8px;padding:8px 2px;font-size:14px;line-height:1.25;cursor:pointer;color:#444}
+.main-nav .nav-icon{font-size:19px;line-height:1.15}
+.main-nav .nav-label{white-space:nowrap}
 .main-nav button.active{background:#2e7d5b;color:#fff;font-weight:700}
-.main-nav .nav-badge{display:inline-block;background:#c0392b;color:#fff;font-size:11px;border-radius:9px;padding:0 6px;margin-left:3px;vertical-align:2px}
+.main-nav .nav-badge{position:absolute;top:3px;right:calc(50% - 24px);background:#c0392b;color:#fff;font-size:11px;line-height:1.5;border-radius:9px;padding:0 6px}
 .main-nav button.active .nav-badge{background:#fff;color:#c0392b}
+@media (max-width:560px){
+  .wrap{padding:12px}
+  .main-nav{gap:2px;padding:4px}
+  .main-nav button{font-size:13px;padding:7px 0}
+  .main-nav .nav-icon{font-size:18px}
+}
 textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-radius:8px;font-family:inherit;line-height:1.7}
 .reading-text{font-size:18px;line-height:2.1;background:#fffdf4;border:1px solid #f0e6c8;border-radius:12px;padding:16px;white-space:pre-wrap}
 .reading-text .rw{cursor:pointer;border-radius:4px;padding:0 1px}
@@ -123,15 +131,15 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
 <div class="wrap">
   <header>
     <h1>单词记录本</h1>
-    <p class="sub">记单词 · 间隔复习 · v1.4.1 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
+    <p class="sub">记单词 · 间隔复习 · v1.5.0 <span id="storeBadge" class="badge local">本地保存</span><span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span></p>
   </header>
 
   <nav class="main-nav" id="mainNav">
-    <button type="button" data-page="add" class="active">📝 记单词</button>
-    <button type="button" data-page="words">📚 单词本</button>
-    <button type="button" data-page="reading">📖 阅读抓词</button>
-    <button type="button" data-page="review">🔁 复习<span class="nav-badge" id="dueBadge" hidden></span></button>
-    <button type="button" data-page="settings">⚙️ 设置</button>
+    <button type="button" data-page="add" class="active"><span class="nav-icon">📝</span><span class="nav-label">记单词</span></button>
+    <button type="button" data-page="words"><span class="nav-icon">📚</span><span class="nav-label">单词本</span></button>
+    <button type="button" data-page="reading"><span class="nav-icon">📖</span><span class="nav-label">阅读抓词</span></button>
+    <button type="button" data-page="review"><span class="nav-icon">🔁</span><span class="nav-badge" id="dueBadge" hidden></span><span class="nav-label">复习</span></button>
+    <button type="button" data-page="settings"><span class="nav-icon">⚙️</span><span class="nav-label">设置</span></button>
   </nav>
 
   <div class="page" id="page-add">
@@ -176,16 +184,18 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
     <button class="btn secondary" id="backfillBtn" type="button" hidden>补例句</button>
     <button class="btn secondary" id="enrichBtn" type="button" hidden>丰富释义</button>
     <div class="export">
-      <button class="btn secondary" id="exportBtn" type="button">导出 ▾</button>
+      <button class="btn secondary" id="exportBtn" type="button">导入/导出 ▾</button>
       <div id="exportMenu" class="export-menu" hidden>
-        <button type="button" id="exportTxt">文本备份</button>
-        <button type="button" id="exportJson">完整备份（可恢复）</button>
-        <button type="button" id="importJsonBtn">导入完整备份</button>
+        <button type="button" id="exportMd">导出 Markdown</button>
+        <button type="button" id="importMdBtn">导入 Markdown</button>
+        <button type="button" id="exportJson">完整备份 JSON 导出</button>
+        <button type="button" id="importJsonBtn">导入完整备份 JSON</button>
         <button type="button" id="exportAnki">导出到 Anki</button>
       </div>
     </div>
   </section>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
+  <input type="file" id="importMdFile" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
 
   <main id="wordList"></main>
   <p id="emptyMsg" class="empty" hidden>还没有单词，去「记单词」页添加一个吧。</p>
@@ -194,7 +204,11 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
   <div class="page" id="page-reading" hidden>
   <section class="card">
     <h2>📖 阅读抓词</h2>
-    <p class="hint" style="color:#888;font-size:13px;margin:0 0 10px">把英文短文粘贴进来，点任意生词就能看释义、一键加入单词本（例句会自动带上原文那一句）。已经在库里的词会标绿。</p>
+    <p class="hint" style="color:#888;font-size:13px;margin:0 0 10px">把英文短文粘贴进来，点任意生词就能看释义、一键加入单词本（例句会自动带上原文那一句）。已经在库里的词会标绿。也可以粘贴文章链接，自动抓取正文。</p>
+    <div class="row" style="margin-bottom:10px">
+      <input type="url" id="fetchUrlInput" placeholder="粘贴文章链接，自动抓取正文" autocomplete="off">
+      <button class="btn secondary" type="button" id="fetchUrlBtn">抓取</button>
+    </div>
     <textarea id="readingInput" rows="6" placeholder="Paste an English passage here…"></textarea>
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" type="button" id="readingStartBtn">开始阅读</button>
@@ -291,6 +305,14 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
       <button class="btn secondary" type="button" id="tokenRevokeBtn">撤销令牌</button>
     </div>
     <p id="tokenMsg" class="msg" style="word-break:break-all"></p>
+  </section>
+  <section class="card" id="dedupeCard">
+    <h2>🧹 清理重复单词</h2>
+    <p class="hint" style="color:#888;font-size:13px;margin:0">如果单词本里有重复的词（比如同一个词存了两次），点下面按钮合并：每组保留复习进度最高的一条，释义、例句等空缺会用其他条目补齐。只处理你自己账号的单词。现在新添加的词会自动拦重复，不会再产生新的重复。</p>
+    <div style="margin-top:12px">
+      <button class="btn secondary" type="button" id="dedupeBtn">清理重复单词</button>
+    </div>
+    <p id="dedupeMsg" class="msg"></p>
   </section>
 
   </div>
@@ -471,8 +493,29 @@ async function apiCall(path, opts) {
   var t = await r.text();
   var data = null;
   try { data = t ? JSON.parse(t) : null; } catch (e) { /* 非 JSON 响应 */ }
-  if (!r.ok) throw new Error((data && data.error) || ('请求失败（' + r.status + '）'));
+  if (!r.ok) {
+    var err = new Error((data && data.error) || ('请求失败（' + r.status + '）'));
+    err.status = r.status;
+    err.data = data;
+    if (data && data.duplicate) err.duplicate = true;
+    throw err;
+  }
   return data;
+}
+function wordKey(w) { return String(w || '').trim().toLowerCase(); }
+function findLocalWord(word, excludeId) {
+  var key = wordKey(word);
+  if (!key) return null;
+  return words.find(function (w) {
+    return wordKey(w.word) === key &&
+      (excludeId == null || String(w.id) !== String(excludeId));
+  }) || null;
+}
+function duplicateError(word) {
+  var err = new Error('「' + String(word || '').trim() + '」已经在单词本里了');
+  err.duplicate = true;
+  err.status = 409;
+  return err;
 }
 async function initStore() {
   try {
@@ -568,11 +611,29 @@ function updateBadge() {
   var b = $('storeBadge');
   if (apiMode) { b.textContent = 'NAS 同步'; b.className = 'badge'; }
   else { b.textContent = '本地保存'; b.className = 'badge local'; }
+  updateFetchUrlState();
+}
+function updateFetchUrlState() {
+  var input = $('fetchUrlInput');
+  var btn = $('fetchUrlBtn');
+  if (!input || !btn) return;
+  if (apiMode) {
+    input.disabled = false;
+    btn.disabled = false;
+    input.placeholder = '粘贴文章链接，自动抓取正文';
+  } else {
+    input.disabled = true;
+    btn.disabled = true;
+    input.placeholder = '链接抓取正文是 NAS 版功能，单机版请手动粘贴';
+  }
 }
 async function createWord(data) {
   var rec = normalize(Object.assign({
     word: '', meaning: '', example: '', tag: '', phonetic: ''
   }, data));
+  /* 重复校验：本地先拦（大小写不敏感），服务器还会再拦一次（多设备时以服务器为准） */
+  var existing = findLocalWord(rec.word);
+  if (existing) throw duplicateError(existing.word);
   if (apiMode) {
     try {
       var row = await apiCall('/api/words', {
@@ -582,7 +643,10 @@ async function createWord(data) {
       });
       words.unshift(normalize(row));
       return;
-    } catch (e) { apiMode = false; updateBadge(); }
+    } catch (e) {
+      if (e.duplicate || e.status === 409) throw e;
+      apiMode = false; updateBadge();
+    }
   }
   rec.id = 'local-' + Date.now() + Math.random().toString(36).slice(2, 7);
   words.unshift(rec);
@@ -600,7 +664,10 @@ async function updateWord(id, patch) {
       });
       Object.assign(w, normalize(row));
       return;
-    } catch (e) { apiMode = false; updateBadge(); }
+    } catch (e) {
+      if (e.duplicate || e.status === 409) throw e;
+      apiMode = false; updateBadge();
+    }
   }
   Object.assign(w, patch);
   saveLocal();
@@ -616,7 +683,11 @@ async function deleteWord(id) {
 }
 
 /* ---------- 词典查询 ---------- */
-function setLookupMsg(t) { $('lookupMsg').textContent = t || ''; }
+function setLookupMsg(t, color) {
+  var el = $('lookupMsg');
+  el.textContent = t || '';
+  el.style.color = color || '';
+}
 async function fetchJson(url, ms) {
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, ms || 8000);
@@ -986,17 +1057,100 @@ function todayStr() {
   var d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function exportTxt() {
-  var lines = ['单词本备份 ' + todayStr(), '共 ' + words.length + ' 个单词', ''];
-  words.forEach(function (w) {
-    lines.push(w.word + (w.phonetic ? ' ' + w.phonetic : ''));
-    lines.push('释义：' + w.meaning);
-    if (w.example) lines.push('例句：' + w.example);
-    if (w.tag) lines.push('标签：' + w.tag);
-    lines.push('状态：' + (w.mastered ? '已掌握' : '学习中') + ' · ' + nextReviewLabel(w));
+function mdLine(s) { return String(s == null ? '' : s).replace(/\s*\n\s*/g, ' ').trim(); }
+/* Markdown 导出：每词一个二级标题，空字段省略，人可读也可再导入 */
+function buildMarkdown(list, dateStr) {
+  var lines = ['# 单词本导出（' + dateStr + '，共 ' + list.length + ' 个）', ''];
+  list.forEach(function (w) {
+    lines.push('## ' + mdLine(w.word));
+    if (w.phonetic) lines.push('- 音标：' + mdLine(w.phonetic));
+    if (w.meaning) lines.push('- 释义：' + mdLine(w.meaning));
+    if (w.example) lines.push('- 例句：' + mdLine(w.example));
+    if (w.tag) lines.push('- 标签：' + mdLine(w.tag));
+    lines.push('- 状态：' + (w.mastered ? '已掌握' : '学习中'));
     lines.push('');
   });
-  download('单词本-' + todayStr() + '.txt', lines.join('\n'));
+  return lines.join('\n');
+}
+function exportMarkdown() {
+  download('单词本-' + todayStr() + '.md', buildMarkdown(words, todayStr()));
+}
+/* Markdown 导入解析（宽容）：认 ## 单词 标题、- 字段：值 / 字段：值（全半角冒号），
+   也兼容旧「文本备份」的无标题格式（单词行 + 释义：...）。 */
+function parseMarkdownWords(text) {
+  var FIELD_MAP = { '音标': 'phonetic', 'phonetic': 'phonetic',
+    '释义': 'meaning', '中文释义': 'meaning', 'meaning': 'meaning',
+    '例句': 'example', 'example': 'example',
+    '标签': 'tag', 'tag': 'tag', '状态': 'status', 'status': 'status' };
+  var out = [];
+  var cur = null;
+  var prevBlank = true;
+  function startEntry(word, phonetic) {
+    cur = { word: word, meaning: '', example: '', tag: '',
+            phonetic: phonetic || '', mastered: false, _fields: 0 };
+    out.push(cur);
+  }
+  String(text || '').split(/\r?\n/).forEach(function (rawLine) {
+    var line = rawLine.trim();
+    if (!line) { prevBlank = true; return; }
+    var heading = line.match(/^#{2,3}\s+(.+?)\s*#*\s*$/);
+    if (heading) { startEntry(heading[1].trim()); prevBlank = false; return; }
+    if (/^#/.test(line)) { prevBlank = false; return; } /* 一级标题等忽略 */
+    var field = line.match(/^[-*]?\s*([^:：]{1,12})[:：]\s*(.*)$/);
+    var key = field ? FIELD_MAP[field[1].trim().toLowerCase()] : null;
+    if (field && key) {
+      if (cur) {
+        var val = field[2].trim();
+        if (key === 'status') cur.mastered = val.indexOf('已掌握') !== -1;
+        else cur[key] = val;
+        cur._fields++;
+      }
+      prevBlank = false;
+      return;
+    }
+    /* 旧文本备份格式：空行后的裸行是新单词（可能带 /音标/），跳过文件头两行 */
+    if (/^单词本(备份|导出)/.test(line) || /^共\s*\d+\s*个/.test(line)) {
+      prevBlank = false; return;
+    }
+    if (!cur || (prevBlank && cur._fields > 0)) {
+      var m = line.match(/^(.+?)\s+(\/[^/]+\/)\s*$/);
+      if (m) startEntry(m[1].trim(), m[2]);
+      else startEntry(line);
+    }
+    prevBlank = false;
+  });
+  return out.filter(function (w) { return w.word; }).map(function (w) {
+    return { word: w.word, meaning: w.meaning, example: w.example,
+             tag: w.tag, phonetic: w.phonetic, mastered: w.mastered };
+  });
+}
+async function importWordList(list) {
+  if (apiMode) {
+    /* NAS 版：导入到服务器数据库，其他设备刷新就能看到；已有单词不覆盖 */
+    var r2 = await apiCall('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ words: list })
+    });
+    var fresh = await apiCall('/api/words');
+    words = fresh.map(normalize);
+    renderList();
+    alert('导入完成：新增 ' + r2.added + ' 个，跳过已有/无效 ' + r2.skipped + ' 个。');
+    return;
+  }
+  var r = mergeImported(list);
+  saveLocal();
+  renderList();
+  alert('导入完成：新增 ' + r.added + ' 个，跳过已有/无效 ' + r.skipped + ' 个。');
+}
+async function importMarkdownFile(file) {
+  var text = await file.text();
+  var list = parseMarkdownWords(text);
+  if (!list.length) {
+    alert('这个文件里没找到可导入的单词。Markdown 格式示例：\n\n## resilient\n- 释义：有弹性的\n- 例句：She is resilient.');
+    return;
+  }
+  await importWordList(list);
 }
 function exportJson() {
   var payload = { app: 'word-notebook', version: 1, exported_at: new Date().toISOString(), words: words };
@@ -1024,23 +1178,7 @@ async function importJsonFile(file) {
   var data = JSON.parse(text);
   var list = Array.isArray(data) ? data : data.words;
   if (!Array.isArray(list)) throw new Error('bad backup');
-  if (apiMode) {
-    /* NAS 版：导入到服务器数据库，其他设备刷新就能看到；已有单词不覆盖 */
-    var r2 = await apiCall('/api/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ words: list })
-    });
-    var fresh = await apiCall('/api/words');
-    words = fresh.map(normalize);
-    renderList();
-    alert('导入完成：新增 ' + r2.added + ' 个，跳过已有/无效 ' + r2.skipped + ' 个。');
-    return;
-  }
-  var r = mergeImported(list);
-  saveLocal();
-  renderList();
-  alert('导入完成：新增 ' + r.added + ' 个，跳过已有/无效 ' + r.skipped + ' 个。');
+  await importWordList(list);
 }
 function cleanCell(s) { return String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' '); }
 function exportAnki() {
@@ -1080,6 +1218,72 @@ async function enrichThinMeanings() {
   btn.disabled = false;
   renderList();
   alert('丰富释义完成：更新 ' + ok + ' 个' + (fail ? ('，' + fail + ' 个没找到更丰富的释义，保持原样') : '') + '。');
+}
+
+/* ---------- 清理重复单词 ---------- */
+function dedupeLocal() {
+  var groups = {};
+  words.forEach(function (w) {
+    var key = wordKey(w.word);
+    if (!key) return;
+    (groups[key] = groups[key] || []).push(w);
+  });
+  var mergedGroups = 0, removed = 0;
+  var removeIds = {};
+  Object.keys(groups).forEach(function (key) {
+    var group = groups[key];
+    if (group.length < 2) return;
+    var ranked = group.slice().sort(function (a, b) {
+      if ((b.repetitions || 0) !== (a.repetitions || 0)) return (b.repetitions || 0) - (a.repetitions || 0);
+      if ((b.interval_days || 0) !== (a.interval_days || 0)) return (b.interval_days || 0) - (a.interval_days || 0);
+      return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+    });
+    var keeper = ranked[0];
+    ['meaning', 'example', 'phonetic', 'tag'].forEach(function (f) {
+      if (!String(keeper[f] || '').trim()) {
+        for (var i = 1; i < ranked.length; i++) {
+          if (String(ranked[i][f] || '').trim()) { keeper[f] = ranked[i][f]; break; }
+        }
+      }
+    });
+    keeper.mastered = group.some(function (w) { return w.mastered; });
+    ranked.slice(1).forEach(function (w) { removeIds[String(w.id)] = true; removed++; });
+    mergedGroups++;
+  });
+  if (removed) words = words.filter(function (w) { return !removeIds[String(w.id)]; });
+  return { merged_groups: mergedGroups, removed: removed };
+}
+async function runDedupe() {
+  var btn = $('dedupeBtn');
+  var msg = $('dedupeMsg');
+  if (!confirm('清理重复单词？每组重复只保留复习进度最高的一条，其余合并后删除（释义、例句等会补齐）。只处理你自己的单词。')) return;
+  btn.disabled = true;
+  msg.textContent = '清理中…';
+  msg.style.color = '';
+  try {
+    var r;
+    if (apiMode) {
+      r = await apiCall('/api/words/dedupe', { method: 'POST' });
+      var fresh = await apiCall('/api/words');
+      words = fresh.map(normalize);
+    } else {
+      r = dedupeLocal();
+      saveLocal();
+    }
+    renderList();
+    if (r.removed > 0) {
+      msg.textContent = '清理完成 ✓ 合并了 ' + r.merged_groups + ' 组重复，删除 ' + r.removed + ' 条多余记录。';
+      msg.style.color = '#2e7d5b';
+    } else {
+      msg.textContent = '没有发现重复单词 ✓';
+      msg.style.color = '#2e7d5b';
+    }
+  } catch (e) {
+    msg.textContent = '清理失败：' + e.message;
+    msg.style.color = '#c0392b';
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* ---------- 趣味复习：选择题 / 例句填空 / 连连看 / 生词短文 ---------- */
@@ -1454,6 +1658,12 @@ async function captureFromReading(word) {
       saveBtn.textContent = '✓ 已加入';
       renderList(); renderReading();
     } catch (e) {
+      if (e.duplicate) {
+        saveBtn.textContent = '✓ 已在单词本';
+        $('captureMsg').textContent = '已经在单词本里了';
+        renderList(); renderReading();
+        return;
+      }
       saveBtn.disabled = false;
       $('captureMsg').textContent = '保存失败：' + e.message;
     }
@@ -1475,6 +1685,38 @@ $('readingClearBtn').addEventListener('click', function () {
   $('readingText').hidden = true; $('capturePanel').hidden = true;
   $('readingMsg').textContent = '';
 });
+async function fetchUrlToReading() {
+  var url = $('fetchUrlInput').value.trim();
+  if (!url) { $('readingMsg').textContent = '先粘贴一个文章链接'; return; }
+  if (!/^https?:\/\//i.test(url)) {
+    $('readingMsg').textContent = '链接要以 http:// 或 https:// 开头';
+    return;
+  }
+  var btn = $('fetchUrlBtn');
+  btn.disabled = true;
+  btn.textContent = '抓取中…';
+  $('readingMsg').textContent = '正在抓取正文，最多等 15 秒…';
+  try {
+    var r = await apiCall('/api/fetch-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url })
+    });
+    $('readingInput').value = (r.title ? r.title + '\n\n' : '') + r.text;
+    $('readingMsg').textContent = '已抓取' + (r.title ? '「' + r.title + '」' : '正文') +
+      '，共 ' + r.text.length + ' 字' + (r.truncated ? '（内容过长，已截断）' : '') +
+      '，检查无误后点「开始阅读」抓词。';
+  } catch (e) {
+    $('readingMsg').textContent = e.message + '。也可以手动复制正文粘贴到下面框里。';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '抓取';
+  }
+}
+$('fetchUrlBtn').addEventListener('click', fetchUrlToReading);
+$('fetchUrlInput').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); fetchUrlToReading(); }
+});
 $('readingText').addEventListener('click', function (e) {
   var el = e.target.closest('[data-rw]');
   if (!el) return;
@@ -1482,6 +1724,7 @@ $('readingText').addEventListener('click', function (e) {
   el.classList.add('picked');
   captureFromReading(el.dataset.rw);
 });
+$('dedupeBtn').addEventListener('click', runDedupe);
 $('tokenGenBtn').addEventListener('click', async function () {
   try {
     var r = await apiCall('/api/settings/token', { method: 'POST' });
@@ -1507,10 +1750,18 @@ $('addForm').addEventListener('submit', async function (e) {
     phonetic: ($('lkPhonetic').textContent || '').replace(/^音标：/, '')
   };
   if (!data.word) { setLookupMsg('先填单词'); return; }
-  await createWord(data);
+  try {
+    await createWord(data);
+  } catch (err) {
+    /* 重复或保存失败：保留已填内容，明确提示，不清空表单 */
+    setLookupMsg(err.duplicate
+      ? err.message + '，不用重复添加。'
+      : '保存失败：' + err.message, '#c0392b');
+    return;
+  }
   $('addForm').reset();
   $('lookupResult').hidden = true;
-  setLookupMsg('已保存 ✓');
+  setLookupMsg('已保存 ✓', '#2e7d5b');
   renderList();
 });
 $('searchInput').addEventListener('input', function (e) { query = e.target.value; renderList(); });
@@ -1528,7 +1779,15 @@ $('exportBtn').addEventListener('click', function (e) {
 document.addEventListener('click', function (e) {
   if (!$('exportMenu').hidden && !e.target.closest('.export')) $('exportMenu').hidden = true;
 });
-$('exportTxt').addEventListener('click', function () { $('exportMenu').hidden = true; exportTxt(); });
+$('exportMd').addEventListener('click', function () { $('exportMenu').hidden = true; exportMarkdown(); });
+$('importMdBtn').addEventListener('click', function () { $('exportMenu').hidden = true; $('importMdFile').click(); });
+$('importMdFile').addEventListener('change', async function (e) {
+  var f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { await importMarkdownFile(f); }
+  catch (err) { alert('导入失败：' + err.message); }
+});
 $('exportAnki').addEventListener('click', function () { $('exportMenu').hidden = true; exportAnki(); });
 $('exportJson').addEventListener('click', function () { $('exportMenu').hidden = true; exportJson(); });
 $('importJsonBtn').addEventListener('click', function () { $('exportMenu').hidden = true; $('importFile').click(); });
@@ -1630,7 +1889,14 @@ $('wordList').addEventListener('click', async function (e) {
       tag: $('eTag').value.trim()
     };
     if (!patch.word) { alert('单词不能为空'); return; }
-    await updateWord(id, patch);
+    var clash = findLocalWord(patch.word, id);
+    if (clash) { alert('「' + clash.word + '」已经在单词本里了，不能改成重复的词。'); return; }
+    try {
+      await updateWord(id, patch);
+    } catch (err) {
+      alert(err.duplicate ? err.message + '，不能改成重复的词。' : '保存失败：' + err.message);
+      return;
+    }
     editingId = null;
     renderList();
     return;
