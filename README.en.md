@@ -1,7 +1,7 @@
 # Word Notebook 单词记录本
 
 
-Current version: **v1.5.2** (2026-12-16)
+Current version: **v1.5.3** (2026-12-16)
 [中文说明](README.md) | English
 
 A self-hosted English vocabulary notebook for your NAS or home server:
@@ -109,8 +109,9 @@ nothing takes effect until you save, so your existing config is never
 overwritten by accident.
 
 Each preset stores its own endpoint, model and key independently, so
-switching presets never overwrites another preset's key; whichever preset
-you save last is the one used for stories. Your API key is stored only in
+switching presets never overwrites another preset's key; once a preset has
+been saved, tapping it switches to it immediately, and stories use the
+preset marked as in use. Your API key is stored only in
 the server database and is never sent back to the page. Stories prefer your due / in-progress words. Generation costs
 are billed to your own API account (free within the Cloudflare quota).
 

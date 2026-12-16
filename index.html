@@ -130,7 +130,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
   <header>
     <div class="head-main">
       <h1>单词记录本</h1>
-      <p class="sub">记单词 · v1.5.2 <span id="storeBadge" class="badge local">本地保存</span></p>
+      <p class="sub">记单词 · v1.5.3 <span id="storeBadge" class="badge local">本地保存</span></p>
     </div>
     <span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span>
   </header>
@@ -240,7 +240,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
   </section>
   <section class="card" id="aiCard" hidden>
     <h2>🤖 智能短文设置</h2>
-    <p class="hint" style="color:#888;font-size:13px;margin:0">填你自己的 AI 接口（OpenAI 兼容格式），生成短文时用你账号里的生词。每个预设独立保存地址、模型和 Key，切换预设不会互相覆盖；Key 只存在服务器上，不会显示出来。</p>
+    <p class="hint" style="color:#888;font-size:13px;margin:0">填你自己的 AI 接口（OpenAI 兼容格式），生成短文时用你账号里的生词。每个预设独立保存地址、模型和 Key，切换预设不会互相覆盖，点已保存配置的预设可直接切换；Key 只存在服务器上，不会显示出来。</p>
     <div class="preset-row">
       <button type="button" data-preset="deepseek">DeepSeek</button>
       <button type="button" data-preset="openrouter">OpenRouter</button>
@@ -617,7 +617,7 @@ function markActivePreset() {
   cfBtn.classList.toggle('preset-active', aiActivePreset === 'cloudflare');
   $('aiActiveHint').textContent = aiActivePreset
     ? '当前生成短文使用：' + (PRESET_LABELS[aiActivePreset] || aiActivePreset) +
-      ' 预设。点其他预设只是填入表单，点「保存设置」后才切换。'
+      ' 预设。点已保存配置的预设可直接切换；没保存过的先填 Key 保存一次。'
     : '';
 }
 function applyAiState(s) {
@@ -1575,7 +1575,18 @@ async function startAiStory() {
   gameMode = 'ai-story';
   gameHint('');
   openGame('🤖 AI 智能短文');
-  $('gameMain').innerHTML = '<p class="game-score">正在用你的生词编故事，稍等几秒…</p>';
+  var startedAt = Date.now();
+  function tickWait() {
+    var el = $('storyWait');
+    if (el) {
+      var secs = Math.floor((Date.now() - startedAt) / 1000);
+      el.textContent = '生成中…已等待 ' + secs +
+        ' 秒，免费模型可能需要 1-3 分钟，请勿关闭。';
+    }
+  }
+  $('gameMain').innerHTML = '<p class="game-score" id="storyWait"></p>';
+  tickWait();
+  var waitTimer = setInterval(tickWait, 1000);
   try {
     var data = await apiCall('/api/story/generate', {
       method: 'POST',
@@ -1585,9 +1596,11 @@ async function startAiStory() {
     renderAiStory(data);
   } catch (e) {
     $('gameMain').innerHTML = '<div class="game-feedback">生成失败：' + esc(e.message) +
-      '<br>请检查「设置」页里智能短文的 API 地址、模型名和 Key 是否正确，账号余额是否充足。</div>' +
+      '<br>也可以去「设置」页检查智能短文的 API 地址、模型名和 Key 是否正确，账号余额是否充足。</div>' +
       '<div class="grades"><button type="button" class="g-good" data-game-action="ai-again">重试</button>' +
       '<button type="button" class="g-hard" data-game-action="return">返回单词本</button></div>';
+  } finally {
+    clearInterval(waitTimer);
   }
 }
 
@@ -1974,8 +1987,33 @@ function setAiMsg(text, color) {
   m.textContent = text;
   m.style.color = color || '';
 }
+/* 预设已有完整保存配置（地址+模型齐全且有 Key，Ollama 本地可无 Key）时，
+   点预设按钮直接切换，不用再点「保存设置」 */
+function presetReady(id) {
+  var saved = aiPresets[id];
+  return !!(saved && saved.base_url && saved.model &&
+            (saved.has_key || id === 'ollama'));
+}
+async function activatePreset(id, doneMsg) {
+  var saved = aiPresets[id];
+  var r = await apiCall('/api/settings/ai', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ai_base_url: saved.base_url,
+      ai_model: saved.model,
+      ai_api_key: ''
+    })
+  });
+  savedAi = { base: saved.base_url, model: saved.model };
+  $('aiApiKey').value = '';
+  $('aiApiKey').placeholder = r.has_api_key ? '已保存，留空表示不改' : 'sk-...';
+  applyAiState(r);
+  setAiMsg(doneMsg || ('已切换到 ' + PRESET_LABELS[id] + ' 预设，生成短文将使用它。'),
+           '#2e7d5b');
+}
 document.querySelectorAll('[data-preset]').forEach(function (btn) {
-  btn.addEventListener('click', function () {
+  btn.addEventListener('click', async function () {
     var id = btn.dataset.preset;
     var p = AI_PRESETS[id];
     if (!p) return;
@@ -1985,36 +2023,68 @@ document.querySelectorAll('[data-preset]').forEach(function (btn) {
       $('aiBaseUrl').value = saved.base_url || p[0];
       $('aiModel').value = saved.model || p[1];
       $('aiApiKey').placeholder = saved.has_key ? '已保存，留空表示不改' : 'sk-...';
-      setAiMsg('已填入 ' + PRESET_LABELS[id] + ' 的已保存配置' +
-        (saved.has_key ? '（Key 已保存，留空即可）' : '（还没保存 Key，请填 Key）') +
-        '。点「保存设置」后生成短文就用这个预设，其他预设的配置不受影响。');
+      if (id === aiActivePreset) {
+        setAiMsg(PRESET_LABELS[id] + ' 已是使用中的预设，配置已填入表单，可修改后保存。');
+      } else if (presetReady(id)) {
+        setAiMsg('切换到 ' + PRESET_LABELS[id] + ' 预设中…');
+        try {
+          await activatePreset(id);
+        } catch (err) {
+          setAiMsg('切换失败：' + err.message +
+                   '。配置已填入表单，可点「保存设置」重试。', '#c0392b');
+        }
+      } else {
+        setAiMsg('已填入 ' + PRESET_LABELS[id] + ' 的已保存配置' +
+          (saved.has_key ? '' : '（还没保存 Key，请填 Key）') +
+          '。补齐后点「保存设置」即可使用，之后点这个预设可直接切换。');
+      }
     } else {
       $('aiBaseUrl').value = p[0];
       $('aiModel').value = p[1];
       $('aiApiKey').placeholder = 'sk-...';
       setAiMsg('已填入示例地址和模型，模型名可按你的账号改，再填 Key 保存。' +
-        '每个预设独立保存，之后切换不会互相覆盖。');
+        '每个预设独立保存，保存过一次后点预设可直接切换。');
     }
   });
 });
-$('cfPresetBtn').addEventListener('click', function () {
+function prefillCfPanel(saved) {
+  if (!saved || !saved.base_url) return;
+  var m = saved.base_url.match(/accounts\/([0-9a-fA-F]{32})\//);
+  if (m && !$('cfAccountId').value.trim()) $('cfAccountId').value = m[1];
+  if (saved.model) {
+    var sel = $('cfModel');
+    for (var i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === saved.model) sel.value = saved.model;
+    }
+  }
+  $('cfToken').placeholder = saved.has_key ? '已保存，留空表示不改' : '创建时复制的 Token';
+}
+$('cfPresetBtn').addEventListener('click', async function () {
   var panel = $('cfPanel');
+  var saved = aiPresets.cloudflare;
+  /* 槽位已有完整配置且不是使用中：点按钮即切换，同时打开面板方便改模型/Token */
+  if (presetReady('cloudflare') && aiActivePreset !== 'cloudflare') {
+    panel.hidden = false;
+    prefillCfPanel(saved);
+    $('aiBaseUrl').value = saved.base_url;
+    $('aiModel').value = saved.model;
+    $('aiApiKey').value = '';
+    setAiMsg('切换到 Cloudflare 免费预设中…');
+    try {
+      await activatePreset('cloudflare',
+        '已切换到 Cloudflare 免费预设，生成短文将使用它。' +
+        '面板里可改模型/Token，改完点「填入下面的设置」再点「保存设置」。');
+    } catch (err) {
+      setAiMsg('切换失败：' + err.message +
+               '。可点「填入下面的设置」后保存重试。', '#c0392b');
+    }
+    return;
+  }
   panel.hidden = !panel.hidden;
   if (!panel.hidden) {
-    var saved = aiPresets.cloudflare;
-    if (saved && saved.base_url) {
-      var m = saved.base_url.match(/accounts\/([0-9a-fA-F]{32})\//);
-      if (m && !$('cfAccountId').value.trim()) $('cfAccountId').value = m[1];
-      if (saved.model) {
-        var sel = $('cfModel');
-        for (var i = 0; i < sel.options.length; i++) {
-          if (sel.options[i].value === saved.model) sel.value = saved.model;
-        }
-      }
-      $('cfToken').placeholder = saved.has_key ? '已保存，留空表示不改' : '创建时复制的 Token';
-    }
+    prefillCfPanel(saved);
     setAiMsg(saved && saved.has_key
-      ? 'Cloudflare 已有保存的配置，Account ID 已预填，Token 留空表示沿用已保存的。点「填入下面的设置」后保存即可切换。'
+      ? 'Cloudflare 已有保存的配置，Account ID 已预填，Token 留空表示沿用已保存的。改完点「填入下面的设置」再点「保存设置」生效。'
       : '填好 Account ID 和 API Token，选模型后点「填入下面的设置」。');
   }
 });

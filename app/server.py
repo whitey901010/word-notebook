@@ -594,20 +594,32 @@ def generate_story(settings, words, level):
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.7,
-        "max_tokens": 4000,
+        "max_tokens": 3000,
     }).encode("utf-8")
     headers = {"Content-Type": "application/json", "User-Agent": "WordNotebook/2.0"}
     if settings["ai_api_key"]:
         headers["Authorization"] = "Bearer " + settings["ai_api_key"]
     req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    # 免费推理模型（如 Cloudflare GLM）思考久，生成可能要 1-3 分钟，超时给足 240 秒
+    timeout_msg = ("生成超时：这个模型响应太慢（免费模型思考久），可以重试，"
+                   "或在设置里切换到 DeepSeek，通常几秒出结果。")
     try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
+        with urllib.request.urlopen(req, timeout=240) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
         raise ValueError(f"AI 接口返回 {e.code}：{detail}")
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise ValueError(f"连不上 AI 接口：{e}")
+    except TimeoutError:
+        raise ValueError(timeout_msg)
+    except urllib.error.URLError as e:
+        reason = getattr(e, "reason", e)
+        if isinstance(reason, TimeoutError) or "timed out" in str(reason).lower():
+            raise ValueError(timeout_msg)
+        raise ValueError(f"连不上 AI 接口（{reason}）：请检查 NAS 网络，"
+                         "或在设置里换个预设重试。")
+    except OSError as e:
+        raise ValueError(f"连不上 AI 接口（{e}）：请检查 NAS 网络，"
+                         "或在设置里换个预设重试。")
     try:
         choice = data["choices"][0]
         content = choice["message"]["content"]
@@ -679,7 +691,7 @@ def test_ai_connection(settings):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WordNotebook/1.5.2"
+    server_version = "WordNotebook/1.5.3"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
