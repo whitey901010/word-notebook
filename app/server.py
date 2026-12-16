@@ -123,7 +123,9 @@ def init_db():
               user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
               ai_base_url TEXT NOT NULL DEFAULT '',
               ai_model TEXT NOT NULL DEFAULT '',
-              ai_api_key TEXT NOT NULL DEFAULT ''
+              ai_api_key TEXT NOT NULL DEFAULT '',
+              ai_presets TEXT NOT NULL DEFAULT '',
+              ai_active_preset TEXT NOT NULL DEFAULT ''
             );
             CREATE TABLE IF NOT EXISTS api_tokens (
               token_hash TEXT PRIMARY KEY,
@@ -155,6 +157,14 @@ def init_db():
         cols = {r[1] for r in conn.execute("PRAGMA table_info(words)").fetchall()}
         if "user_id" not in cols:
             conn.execute("ALTER TABLE words ADD COLUMN user_id INTEGER")
+        # AI 设置按预设独立保存（v1.5.2）：老库补两列，旧三列继续镜像当前预设
+        scols = {r[1] for r in conn.execute("PRAGMA table_info(user_settings)").fetchall()}
+        if "ai_presets" not in scols:
+            conn.execute(
+                "ALTER TABLE user_settings ADD COLUMN ai_presets TEXT NOT NULL DEFAULT ''")
+        if "ai_active_preset" not in scols:
+            conn.execute(
+                "ALTER TABLE user_settings ADD COLUMN ai_active_preset TEXT NOT NULL DEFAULT ''")
         conn.execute("CREATE INDEX IF NOT EXISTS words_user_idx ON words (user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS words_word_idx ON words (word)")
         conn.execute("CREATE INDEX IF NOT EXISTS words_due_idx ON words (due_at)")
@@ -462,13 +472,97 @@ def fetch_url_text(url, timeout=15):
     return {"title": title, "text": body, "truncated": truncated}
 
 
-def ai_settings(conn, user_id):
+AI_PRESET_IDS = ("deepseek", "openrouter", "gemini", "ollama", "cloudflare", "custom")
+AI_PRESET_HOSTS = {
+    "api.deepseek.com": "deepseek",
+    "openrouter.ai": "openrouter",
+    "generativelanguage.googleapis.com": "gemini",
+    "api.cloudflare.com": "cloudflare",
+}
+
+
+def infer_ai_preset(base_url):
+    """按 API 地址的域名推断属于哪个预设槽位；认不出的归 custom。
+    每个预设独立保存地址/模型/Key，切换预设互不覆盖。"""
+    parsed = urlparse(base_url or "")
+    host = (parsed.hostname or "").lower()
+    if host in AI_PRESET_HOSTS:
+        return AI_PRESET_HOSTS[host]
+    if host in ("localhost", "127.0.0.1", "::1", "host.docker.internal"):
+        return "ollama"
+    try:
+        if parsed.port == 11434:
+            return "ollama"
+    except ValueError:
+        pass
+    return "custom"
+
+
+def _parse_ai_presets(raw):
+    try:
+        data = json.loads(raw or "")
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    presets = {}
+    for pid, cfg in data.items():
+        if pid in AI_PRESET_IDS and isinstance(cfg, dict):
+            presets[pid] = {
+                "base_url": str(cfg.get("base_url") or ""),
+                "model": str(cfg.get("model") or ""),
+                "api_key": str(cfg.get("api_key") or ""),
+            }
+    return presets
+
+
+def load_ai_config(conn, user_id):
+    """返回 (presets, active_preset)。老版本只有单槽位三列时，
+    按旧地址推断预设在内存里种子化，下次保存时落盘。"""
     row = conn.execute(
-        "SELECT ai_base_url, ai_model, ai_api_key FROM user_settings WHERE user_id = ?",
-        (user_id,)).fetchone()
+        "SELECT ai_base_url, ai_model, ai_api_key, ai_presets, ai_active_preset"
+        " FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
     if row is None:
-        return {"ai_base_url": "", "ai_model": "", "ai_api_key": ""}
-    return dict(row)
+        return {}, ""
+    presets = _parse_ai_presets(row["ai_presets"])
+    active = row["ai_active_preset"] if row["ai_active_preset"] in AI_PRESET_IDS else ""
+    if not presets and (row["ai_base_url"] or row["ai_model"] or row["ai_api_key"]):
+        pid = infer_ai_preset(row["ai_base_url"])
+        presets = {pid: {"base_url": row["ai_base_url"], "model": row["ai_model"],
+                         "api_key": row["ai_api_key"]}}
+        active = pid
+    if active not in presets:
+        active = next(iter(presets), "")
+    return presets, active
+
+
+def save_ai_config(conn, user_id, presets, active):
+    """落盘预设槽位；旧三列镜像 active 配置，保持旧读取路径一致。调用方负责 commit。"""
+    cfg = presets.get(active) or {"base_url": "", "model": "", "api_key": ""}
+    conn.execute(
+        "INSERT INTO user_settings"
+        " (user_id, ai_base_url, ai_model, ai_api_key, ai_presets, ai_active_preset)"
+        " VALUES (?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT(user_id) DO UPDATE SET ai_base_url = excluded.ai_base_url,"
+        " ai_model = excluded.ai_model, ai_api_key = excluded.ai_api_key,"
+        " ai_presets = excluded.ai_presets, ai_active_preset = excluded.ai_active_preset",
+        (user_id, cfg["base_url"], cfg["model"], cfg["api_key"],
+         json.dumps(presets, ensure_ascii=False), active))
+
+
+def public_ai_presets(presets):
+    """给前端的预设视图：地址/模型/是否已存 Key，永不回传 Key 本身。"""
+    return {pid: {"base_url": cfg["base_url"], "model": cfg["model"],
+                  "has_key": bool(cfg["api_key"])}
+            for pid, cfg in presets.items()}
+
+
+def ai_settings(conn, user_id):
+    """当前使用中预设的配置（旧三字段形状，供生成短文等旧路径使用）。"""
+    presets, active = load_ai_config(conn, user_id)
+    cfg = presets.get(active) or {}
+    return {"ai_base_url": cfg.get("base_url", ""), "ai_model": cfg.get("model", ""),
+            "ai_api_key": cfg.get("api_key", "")}
 
 
 def generate_story(settings, words, level):
@@ -500,7 +594,7 @@ def generate_story(settings, words, level):
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.7,
-        "max_tokens": 1200,
+        "max_tokens": 4000,
     }).encode("utf-8")
     headers = {"Content-Type": "application/json", "User-Agent": "WordNotebook/2.0"}
     if settings["ai_api_key"]:
@@ -515,9 +609,22 @@ def generate_story(settings, words, level):
     except (urllib.error.URLError, TimeoutError) as e:
         raise ValueError(f"连不上 AI 接口：{e}")
     try:
-        return data["choices"][0]["message"]["content"].strip()
+        choice = data["choices"][0]
+        content = choice["message"]["content"]
     except (KeyError, IndexError, TypeError, AttributeError):
-        raise ValueError("AI 接口返回格式不对，请确认这是 OpenAI 兼容接口（/chat/completions）")
+        snippet = json.dumps(data, ensure_ascii=False)[:200]
+        raise ValueError("AI 接口返回格式不对，请确认这是 OpenAI 兼容接口"
+                         f"（/chat/completions）。接口返回片段：{snippet}")
+    if isinstance(content, list):  # 个别接口把 content 拆成片段数组
+        content = "".join(str(part.get("text") or "") for part in content
+                          if isinstance(part, dict))
+    if not content or not str(content).strip():
+        finish = choice.get("finish_reason") or "未知"
+        if finish == "length":
+            raise ValueError("AI 这次没生成出正文（finish_reason=length）："
+                             "输出额度被思考过程吃完了或被截断，请重试，或换个模型。")
+        raise ValueError(f"AI 这次返回了空内容（finish_reason={finish}），请重试，或换个模型。")
+    return str(content).strip()
 
 
 def test_ai_connection(settings):
@@ -550,8 +657,8 @@ def test_ai_connection(settings):
         detail = e.read().decode("utf-8", "replace")[:300]
         if e.code in (401, 403):
             return {"ok": False, "kind": "auth", "status": e.code,
-                    "message": f"网络是通的，但鉴权失败（HTTP {e.code}）：多半是 API Token 不对、"
-                               f"权限不够、Account ID 填错，或该模型需要付费计划。接口返回：{detail}"}
+                    "message": f"网络是通的，但鉴权失败（HTTP {e.code}）：多半是 API Key 不对"
+                               f"或已失效、权限不够，或该模型需要付费计划。接口返回：{detail}"}
         return {"ok": False, "kind": "http", "status": e.code,
                 "message": f"网络是通的，接口返回 HTTP {e.code}"
                            f"（如模型名不对/已停用、免费额度用完）：{detail}"}
@@ -572,7 +679,7 @@ def test_ai_connection(settings):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WordNotebook/1.5.1"
+    server_version = "WordNotebook/1.5.2"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
@@ -691,10 +798,13 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.require_user(conn)
                 if user is None:
                     return
-                s = ai_settings(conn, user["id"])
+                presets, active = load_ai_config(conn, user["id"])
+            cfg = presets.get(active) or {}
             return self.send_json(200, {
-                "ai_base_url": s["ai_base_url"], "ai_model": s["ai_model"],
-                "has_api_key": bool(s["ai_api_key"]),
+                "ai_base_url": cfg.get("base_url", ""), "ai_model": cfg.get("model", ""),
+                "has_api_key": bool(cfg.get("api_key")),
+                "active_preset": active,
+                "presets": public_ai_presets(presets),
             })
         if parsed.path in ("/", "/index.html"):
             index = PUBLIC_DIR / "index.html"
@@ -825,14 +935,26 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.require_user(conn)
                 if user is None:
                     return
-                saved = ai_settings(conn, user["id"])
-            # 优先测表单里当前填的内容（没保存也能测）；Key 留空时用已保存的 Key
-            settings = {
-                "ai_base_url": str(data.get("ai_base_url") or "").strip() or saved["ai_base_url"],
-                "ai_model": str(data.get("ai_model") or "").strip() or saved["ai_model"],
-                "ai_api_key": str(data.get("ai_api_key") or "").strip() or saved["ai_api_key"],
-            }
-            return self.send_json(200, test_ai_connection(settings))
+                presets, active = load_ai_config(conn, user["id"])
+            # 优先测表单里当前填的内容（没保存也能测）。Key 留空时只回退到
+            # 与表单地址同预设槽位的已存 Key，绝不把别的预设的 Key 发过去。
+            active_cfg = presets.get(active) or {}
+            base_url = str(data.get("ai_base_url") or "").strip() or active_cfg.get("base_url", "")
+            model = str(data.get("ai_model") or "").strip() or active_cfg.get("model", "")
+            form_key = str(data.get("ai_api_key") or "").strip()
+            preset_id = infer_ai_preset(base_url)
+            if form_key:
+                api_key, key_source = form_key, "form"
+            else:
+                api_key = (presets.get(preset_id) or {}).get("api_key", "")
+                key_source = "saved" if api_key else "none"
+            result = test_ai_connection({
+                "ai_base_url": base_url, "ai_model": model, "ai_api_key": api_key})
+            result["preset"] = preset_id
+            result["key_source"] = key_source
+            if not result["ok"] and key_source == "none":
+                result["message"] += "（这次测试没带 API Key：这个预设还没保存 Key，表单里也没填。）"
+            return self.send_json(200, result)
 
         if parsed.path == "/api/settings/token":
             with LOCK, connect() as conn:
@@ -958,20 +1080,24 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.require_user(conn)
                 if user is None:
                     return
-                current = ai_settings(conn, user["id"])
-                api_key = current["ai_api_key"]
+                presets, _active = load_ai_config(conn, user["id"])
+                preset_id = infer_ai_preset(base_url)
+                slot = presets.get(preset_id) or {}
                 if data.get("clear_api_key"):
                     api_key = ""
                 elif str(data.get("ai_api_key") or "").strip():
                     api_key = str(data["ai_api_key"]).strip()
-                conn.execute(
-                    "INSERT INTO user_settings (user_id, ai_base_url, ai_model, ai_api_key)"
-                    " VALUES (?, ?, ?, ?)"
-                    " ON CONFLICT(user_id) DO UPDATE SET ai_base_url = excluded.ai_base_url,"
-                    " ai_model = excluded.ai_model, ai_api_key = excluded.ai_api_key",
-                    (user["id"], base_url, model, api_key))
+                else:
+                    api_key = slot.get("api_key", "")
+                presets[preset_id] = {"base_url": base_url, "model": model,
+                                      "api_key": api_key}
+                save_ai_config(conn, user["id"], presets, preset_id)
                 conn.commit()
-            return self.send_json(200, {"ok": True, "has_api_key": bool(api_key)})
+            return self.send_json(200, {
+                "ok": True, "has_api_key": bool(api_key),
+                "active_preset": preset_id,
+                "presets": public_ai_presets(presets),
+            })
         if parsed.path == "/api/admin/settings":
             with LOCK, connect() as conn:
                 user = self.require_user(conn)

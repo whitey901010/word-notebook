@@ -1,7 +1,7 @@
 # Word Notebook 单词记录本
 
 
-Current version: **v1.5.1** (2026-12-16)
+Current version: **v1.5.2** (2026-12-16)
 [中文说明](README.md) | English
 
 A self-hosted English vocabulary notebook for your NAS or home server:
@@ -103,13 +103,15 @@ Token; shown once; the same page shows your Account ID).
 
 After filling in, tap "测试连接" (Test connection): the server sends a
 minimal request directly to the endpoint and tells you clearly whether it
-succeeded, failed authentication (network fine, token/Account ID wrong), or
+succeeded, failed authentication (network fine, key wrong or expired), or
 could not reach the network at all. Unsaved form values can be tested too;
 nothing takes effect until you save, so your existing config is never
 overwritten by accident.
 
-Your API key is stored only in the server database and is never sent back
-to the page. Stories prefer your due / in-progress words. Generation costs
+Each preset stores its own endpoint, model and key independently, so
+switching presets never overwrites another preset's key; whichever preset
+you save last is the one used for stories. Your API key is stored only in
+the server database and is never sent back to the page. Stories prefer your due / in-progress words. Generation costs
 are billed to your own API account (free within the Cloudflare quota).
 
 ## Data & backup
