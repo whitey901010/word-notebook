@@ -1,11 +1,17 @@
 # 单词记录本（飞牛 fnOS / 群晖 / 任意 Docker Compose 都可）
 # 数据存在同目录 data/words.db（所有用户账号、单词、AI 设置都在里面），备份就拷 data 文件夹。
+# 镜像由 GitHub Actions 自动构建发布到 GHCR，更新时拉取新镜像重启即可，不用本地构建；
+# 配合 Watchtower 可自动更新（下方 label 已开启）。
 services:
   word-notebook:
-    build: .
-    image: word-notebook:latest
+    image: ghcr.io/whitey901010/word-notebook:latest
+    # 如需本地构建，把上面 image 一行换成下面两行：
+    # build: .
+    # image: word-notebook:latest
     container_name: word-notebook
     restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
     ports:
       - "8765:8765"
     environment:

@@ -38,8 +38,12 @@
 ```bash
 git clone https://github.com/whitey901010/word-notebook.git
 cd word-notebook
-docker compose up -d --build
+docker compose up -d
 ```
+
+镜像由 GitHub Actions 自动构建发布（`ghcr.io/whitey901010/word-notebook:latest`，
+支持 amd64 / arm64），拉取即可，不用本地构建。更新版本时 `docker compose pull && docker compose up -d`；
+装了 Watchtower 的话会自动更新（compose 里已带开启标签）。数据在同目录 `data/`，更新不动数据。
 
 浏览器打开 `http://你的服务器IP:8765`：
 
@@ -49,7 +53,8 @@ docker compose up -d --build
 3. 手机浏览器打开同一地址，添加到主屏幕即可当 App 用。
 
 飞牛 fnOS：把项目文件夹上传到 NAS，Docker 应用 → Compose → 新建项目，
-选项目文件夹 / `docker-compose.yml`，构建并启动，然后打开 `http://NAS的IP:8765`。
+选项目文件夹 / `docker-compose.yml`，拉取镜像并启动，然后打开 `http://NAS的IP:8765`。
+之后更新不用重建：Watchtower 会自动拉新镜像重启，或手动在 Compose 项目里拉取更新。
 
 ## 配置 AI 智能短文
 
