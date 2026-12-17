@@ -130,7 +130,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
   <header>
     <div class="head-main">
       <h1>单词记录本</h1>
-      <p class="sub">记单词 · v1.5.3 <span id="storeBadge" class="badge local">本地保存</span></p>
+      <p class="sub">记单词 · v1.5.4 <span id="storeBadge" class="badge local">本地保存</span></p>
     </div>
     <span class="user-bar" id="userBar" hidden><span id="userName"></span><button type="button" id="logoutBtn">退出登录</button></span>
   </header>
@@ -260,6 +260,7 @@ textarea{width:100%;padding:10px;font-size:15px;border:1px solid #ccc;border-rad
       <label>模型
         <select id="cfModel">
           <option value="@cf/zai-org/glm-4.7-flash" selected>GLM-4.7-Flash（推荐，免费额度约 310 篇短文/天）</option>
+          <option value="@cf/meta/llama-3.1-8b-instruct-fp8-fast">Llama-3.1-8B 快速版（不做长推理、生成更快，约 600 篇/天）</option>
           <option value="@cf/meta/llama-3.3-70b-instruct-fp8-fast">Llama-3.3-70B（英文更好，约 56 篇/天）</option>
         </select>
       </label>

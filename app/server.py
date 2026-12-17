@@ -691,7 +691,7 @@ def test_ai_connection(settings):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WordNotebook/1.5.3"
+    server_version = "WordNotebook/1.5.4"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
